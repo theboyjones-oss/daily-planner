@@ -1,0 +1,56 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Unpack the signing key
+        env:
+          KS: ${{ secrets.PLANNER_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/planner.p12"
+            echo "PLANNER_KEYSTORE=$RUNNER_TEMP/planner.p12" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        env:
+          PLANNER_KS_PASS: ${{ secrets.PLANNER_KS_PASS }}
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk DailyPlanner.apk
+
+      # Never publish an APK signed with a throwaway key: later updates would refuse to install over it
+      - name: Check the signing secrets are set
+        run: |
+          if [ -z "$PLANNER_KEYSTORE" ]; then
+            echo "::error::The app built fine. Add the secrets PLANNER_KEYSTORE_B64 and PLANNER_KS_PASS, then re-run this job."
+            exit 1
+          fi
+          "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs DailyPlanner.apk | grep -E 'DN|SHA-256' | head -3
+
+      - name: Publish to the "latest" release (permanent download link)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Daily Planner build ${{ github.run_number }}
+          body: "Daily Planner build ${{ github.run_number }}"
+          files: DailyPlanner.apk
+          make_latest: true

@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'org.dailyplanner.app'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId "org.dailyplanner.app"
+        minSdk 26
+        targetSdk 34
+        // Every GitHub build gets a higher number, so Android accepts it as an update
+        def run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+        versionCode run
+        versionName "1." + run
+    }
+
+    // One permanent key (GitHub secrets) so every new APK installs over the last one
+    def ks = System.getenv("PLANNER_KEYSTORE")
+    signingConfigs {
+        planner {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("PLANNER_KS_PASS")
+                keyAlias "planner"
+                keyPassword System.getenv("PLANNER_KS_PASS")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks ? signingConfigs.planner : signingConfigs.debug
+        }
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

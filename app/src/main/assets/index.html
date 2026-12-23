@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily Planner</title>
+<style>
+@font-face{font-family:Archivo;src:url(archivo.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#101c1b,#ecf5f4);--soft:light-dark(#566766,#9aadab);--line:light-dark(#dbe6e5,#1f2b2a);--c1:#086b67;--c2:#0a4f4c;--c3:#4fd1c5;--main:light-dark(var(--c1),var(--c2));--mark:light-dark(var(--c1),var(--c3));--sun:#ffd23f;--card:light-dark(#fff,#0e1615)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,Roboto,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;background:none}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.w{max-width:720px;margin:auto;padding-inline:18px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--main);color:#fff;padding:14px 0 12px}
+nav{display:flex;gap:6px;align-items:center}
+nav button{padding:0 12px;border-radius:22px;font-weight:600}
+nav button[aria-pressed=true]{background:#fff;color:var(--c1)}
+#gear{margin-left:auto;display:grid;place-items:center;padding:0 6px!important}#today{text-decoration:underline;text-underline-offset:4px}
+.date{display:flex;align-items:center;gap:16px;margin:8px 0 10px}
+#num{font-size:clamp(104px,34vw,168px);font-weight:800;font-stretch:75%;line-height:.86;letter-spacing:-.03em}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:700}
+.date p{margin:4px 0 0}
+#left{font-weight:600;color:var(--sun)}
+.week{display:grid;grid-template-columns:36px repeat(7,minmax(0,1fr)) 36px;gap:2px}
+.week button{padding:4px 0;border-radius:10px;line-height:1.2;font-size:13px;position:relative;min-height:54px}
+.week b{display:block;font-size:18px}
+.week [aria-current]{background:#fff;color:var(--c1)}
+.week i{position:absolute;bottom:3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:3px;background:var(--sun)}
+.week [aria-current] i{background:var(--c1)}
+</style>
+<header><div class="w">
+<nav><button id="vday" aria-pressed="true">Day</button><button id="vall" aria-pressed="false">Everything</button><button id="today">Today</button><button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></nav>
+<div class="date" id="dateBox"><div id="num"></div><div><h1 id="wd"></h1><p id="month"></p><p id="left"></p></div></div>
+<div class="week" id="week"></div>
+</div></header>
+
+<style>
+main{padding:8px 0 130px}
+h2{font-size:18px;margin:20px 0 2px}
+#find{width:100%;height:48px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:0 14px;margin-top:14px}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:48px minmax(0,1fr);border-bottom:1px solid var(--line);align-items:start}
+.tick{width:48px;height:56px;padding:0;display:grid;place-items:center start}
+.tick span{width:30px;height:30px;border:2.5px solid var(--mark);border-radius:8px;display:grid;place-items:center}
+.tick svg{width:20px;stroke:#fff;stroke-width:3.5;fill:none;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset .2s}
+.on .tick span{background:var(--main);border-color:var(--main)}.on .tick svg{stroke-dashoffset:0}
+.body{text-align:left;padding:14px 0;width:100%;overflow-wrap:anywhere}
+.body b{font-weight:600;font-size:17px}.on .body b{text-decoration:line-through;color:var(--soft);font-weight:400}
+.body small{display:block;font-size:14px;color:var(--soft);white-space:pre-line}
+.body time{color:var(--mark);font-weight:700;margin-right:8px}
+.hol{background:var(--sun);color:#2b1a00;border-radius:12px;padding:12px 16px;margin-top:14px;font-weight:700}
+li.on{touch-action:pan-y;user-select:none;-webkit-user-select:none}li.back{transition:transform .18s,opacity .18s}
+h2 small{font-weight:400;font-size:14px;color:var(--soft);margin-left:8px}
+#empty{padding:36px 0;font-size:18px;max-width:30ch}
+#add{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:10px 0 max(12px,env(safe-area-inset-bottom,0px))}
+#add .w{display:flex;gap:8px}
+#q{flex:1;height:50px;border:2px solid var(--line);border-radius:12px;background:var(--card);padding:0 14px}
+.sug{border:2px solid var(--mark);border-radius:14px;padding:12px 14px;margin-top:10px}.sug b{display:block;font-size:17px;font-weight:600;overflow-wrap:anywhere}.sug small{display:block;color:var(--soft);font-size:14px}
+.sug div{display:flex;gap:8px;margin-top:8px}.sug .go{min-height:44px}.plain{font-weight:600;padding:0 12px;color:var(--mark)}
+#set{width:min(520px,96vw);max-height:92vh;overflow:auto}#set h2{margin:22px 0 6px}#set h1{font-size:28px}#set p{margin:4px 0 10px;font-size:15px}#set ol{margin:0 0 12px;padding-left:22px;font-size:15px}#set li{display:list-item;border:0;padding:2px 0}
+#cols{display:flex;gap:10px;flex-wrap:wrap}#cols button{width:46px;height:46px;border-radius:23px;border:4px solid var(--card)}#cols [aria-pressed=true]{outline:3px solid var(--ink)}
+.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.out{border:2px solid var(--line);border-radius:12px;padding:0 14px;font-weight:600}.warn{color:var(--mark);font-weight:600}
+.go{background:var(--main);color:#fff;font-weight:700;border-radius:12px;padding:0 20px;min-height:50px}
+#toast{position:fixed;inset:auto;margin:0;border:0;bottom:86px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:2px 8px 2px 16px;min-height:46px;align-items:center;gap:8px;width:max-content;max-width:92vw}
+#toast:popover-open{display:flex}#toast button{font-weight:700;padding:0 10px;text-decoration:underline}
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width:min(440px,94vw);padding:20px}
+dialog::backdrop{background:#000a}
+dialog label{display:block;font-size:14px;font-weight:600;margin-bottom:12px}
+dialog input,dialog select,dialog textarea{display:block;width:100%;min-height:48px;margin-top:4px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;font-weight:400;font-size:16px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.act{display:flex;gap:6px;align-items:center}.act .go{margin-left:auto}.act button:not(.go){padding:0 10px;font-weight:600}#del{color:var(--mark)}
+</style>
+<main class="w"><input id="find" type="search" placeholder="Search everything" aria-label="Search everything" hidden><div id="list"></div><p id="empty" role="status">Opening your planner…</p></main>
+<form id="add"><div class="w"><input id="q" placeholder="Add a task, e.g. Call garage 3pm" aria-label="Add a task" autocomplete="off" enterkeyhint="done"><button class="go">Add</button></div></form>
+<dialog id="set" aria-label="Settings">
+<div class="line"><h1 id="shead">Settings</h1><button class="go" id="sclose" style="margin-left:auto">Done</button></div>
+<h2>Colour</h2><div id="cols"></div>
+<h2>Calendar</h2><p id="calmsg"></p><div class="line"><button class="out" id="calon">Show my phone's calendar</button><button class="plain" id="caloff">Turn off</button></div>
+<h2>Gmail</h2>
+<div id="mon"><p id="mailmsg"></p><div class="line"><button class="out" id="mcheck">Check now</button><button class="plain" id="mremove">Remove account</button></div></div>
+<form id="moff"><p>Add one Gmail account. The planner reads new emails, suggests tasks and lets you choose which to keep. The planner only reads: it never sends, changes or deletes mail.</p>
+<ol><li>Google needs an <b>app password</b>, not your normal one. Turn on <button type="button" class="plain" id="gtwo">2-Step Verification</button> first if it is off.</li><li><button type="button" class="plain" id="gpass">Open app passwords</button>, name it Planner and tap Create.</li><li>Copy the 16 letters it shows and paste them below.</li></ol>
+<label>Gmail address<input id="muser" type="email" autocomplete="off" autocapitalize="none" required placeholder="name@gmail.com"></label>
+<label>App password (16 letters)<input id="mpass" type="password" autocomplete="off" autocapitalize="none" required></label>
+<p id="merr" class="warn" role="alert"></p><button class="go" id="mgo">Connect Gmail</button><p>It is stored encrypted, on this phone only.</p></form>
+<h2>Reminders</h2><label>For tasks with a time<select id="rem"><option value="">Off</option><option value="0">At the time</option><option value="15">15 minutes before</option><option value="60">1 hour before</option><option value="1440">1 day before</option></select></label>
+<h2>Backup</h2><p>Your tasks live only on this phone, so save a copy now and then.</p><div class="line"><button class="out" id="bsave">Save a copy</button><button class="out" id="bload">Load a copy</button></div>
+<h2>App</h2><p id="ver"></p><button class="out" id="upd">Download the latest version</button>
+</dialog>
+<div id="toast" role="status" popover="manual"><span id="tmsg"></span><button id="undo">Undo</button></div>
+<dialog id="dlg" aria-label="Edit task"><form id="ed">
+<label>Task<input id="etitle" required></label>
+<div class="two"><label>Day<input id="edate" type="date" required></label><label>Time<input id="etime" type="time"></label></div>
+<label>Repeat<select id="erep"><option value="">Never</option><option value="1">Every day</option><option value="7">Every week</option></select></label>
+<label>Notes<textarea id="enote" rows="3"></textarea></label>
+<div class="act"><button type="button" id="del">Delete</button><button type="button" id="cancel">Cancel</button><button class="go">Save</button></div>
+</form></dialog>
+
+<script src="rules.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const dt=k=>{const[a,b,c]=k.split('-').map(Number);return new Date(a,b-1,c)};
+const plus=(k,n)=>{const d=dt(k);d.setDate(d.getDate()+n);return key(d)};
+const fmt=(k,o)=>dt(k).toLocaleDateString('en-GB',o);
+const now=()=>key(new Date());
+const N=window.Native||null;
+let items=new Map,set={},mail={gone:[],sug:[],last:0},ready=false,day=now(),view='day',editing=null,undo=null,timer,last=now(),busy=false;
+const say=(m,u)=>{$('tmsg').textContent=m;undo=u||null;$('undo').hidden=!u;$('toast').hidePopover();$('toast').showPopover();clearTimeout(timer);timer=setTimeout(()=>$('toast').hidePopover(),6000)};
+function persist(){
+  const j=JSON.stringify({v:1,items:Object.fromEntries(items),set,mail});let ok=true;
+  if(N)ok=N.save(j);else try{localStorage.planner=j}catch{ok=false}
+  if(!ok)say('That did not save. Check that your phone has free space.');
+  remind();
+}
+let remT;
+function remind(){clearTimeout(remT);remT=setTimeout(()=>{ // the next 100 reminders, handed to Android
+  if(!N)return;const t0=Date.now(),l=[];
+  if(set.rem!=null&&set.rem!=='')for(const[id,t]of items)if(t.time&&!t.done&&!t.cleared&&t.kind!='holiday'){
+    const d=dt(t.date),[h,m]=t.time.split(':');d.setHours(h,m);const at=+d-set.rem*60000;
+    if(at>t0)l.push({id,at,title:t.title,text:fmt(t.date,{weekday:'short',day:'numeric',month:'short'})+' at '+t.time});
+  }
+  N.remind(JSON.stringify(l.sort((a,b)=>a.at-b.at).slice(0,100)));
+},300)}
+function save(id,v){if(v)items.set(id,v);else items.delete(id);draw();persist()}
+const order=(a,b)=>(a[1].date||'').localeCompare(b[1].date||'')||(a[1].time||'99').localeCompare(b[1].time||'99')||(a[1].created||0)-(b[1].created||0);
+const from={calendar:'From your calendar',email:'From your email'};
+function row([id,t],showDate){
+  const meta=[showDate&&fmt(t.date,{weekday:'short',day:'numeric',month:'short'}),from[t.source],t.repeat==1?'Every day':t.repeat==7?'Every week':'',t.note].filter(Boolean).join('\n');
+  return `<li class="${t.done?'on':''}" data-id="${esc(id)}"><button class="tick" role="checkbox" aria-checked="${!!t.done}" aria-label="Done: ${esc(t.title)}"><span><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span></button><button class="body">${t.time?`<time>${esc(t.time)}</time>`:''}<b>${esc(t.title)}</b>${meta?`<small>${esc(meta)}</small>`:''}</button></li>`}
+const group=(h,a,d)=>a.length?`<h2>${h}</h2><ul>${a.map(x=>row(x,d)).join('')}</ul>`:'';
+const doneH='Done<small>Swipe to clear</small>';
+function draw(){
+  const all=[...items].sort(order),tasks=all.filter(x=>x[1].kind!='holiday'&&!x[1].cleared),T=now(),isDay=view=='day';
+  $('vday').setAttribute('aria-pressed',isDay);$('vall').setAttribute('aria-pressed',!isDay);
+  $('dateBox').hidden=$('week').hidden=!isDay;$('find').hidden=isDay;
+  $('today').hidden=isDay&&day==T;
+  let h='',msg='';
+  if(isDay){
+    const mine=tasks.filter(x=>x[1].date==day),open=mine.filter(x=>!x[1].done),done=mine.filter(x=>x[1].done);
+    const late=day==T?tasks.filter(x=>!x[1].done&&x[1].date<T):[];
+    $('num').textContent=dt(day).getDate();$('wd').textContent=fmt(day,{weekday:'long'});$('month').textContent=fmt(day,{month:'long',year:'numeric'});
+    const n=open.length+late.length;
+    $('left').textContent=!ready?'':n?n+' to do'+(done.length?', '+done.length+' done':''):done.length?'All done':'Nothing planned';
+    const mon=plus(day,-((dt(day).getDay()+6)%7));
+    $('week').innerHTML='<button data-d="'+plus(day,-7)+'" aria-label="Previous week">‹</button>'+[0,1,2,3,4,5,6].map(i=>{const k=plus(mon,i);return`<button data-d="${k}" ${k==day?'aria-current="date"':''} aria-label="${fmt(k,{weekday:'long',day:'numeric',month:'long'})}">${fmt(k,{weekday:'short'})}<b>${dt(k).getDate()}</b>${all.some(x=>x[1].date==k&&!x[1].done)?'<i></i>':''}</button>`}).join('')+'<button data-d="'+plus(day,7)+'" aria-label="Next week">›</button>';
+    h=all.filter(x=>x[1].kind=='holiday'&&x[1].date==day).map(x=>`<div class="hol">${esc(x[1].title)}</div>`).join('')
+      +sugs()+group('Carried over',late,1)+group('At a set time',open.filter(x=>x[1].time))+group('Any time',open.filter(x=>!x[1].time))+group(doneH,done);
+    if(!mine.length&&!late.length&&!(day==T&&mail.sug.length))msg='Nothing to tick off here yet. Add your first task below.';
+  }else{
+    const s=$('find').value.trim().toLowerCase(),f=tasks.filter(x=>!s||(x[1].title+' '+(x[1].note||'')).toLowerCase().includes(s));
+    h=group('Still to do',f.filter(x=>!x[1].done),1)+group(doneH,f.filter(x=>x[1].done).reverse(),1);
+    if(!f.length)msg=s?'No tasks match that search.':'No tasks yet. Add your first one below.';
+  }
+  if(!ready)return;
+  $('list').innerHTML=h;$('empty').textContent=msg;$('empty').hidden=!msg;
+}
+const sugs=()=>day==now()&&mail.sug.length?'<h2>Found in your email</h2>'+mail.sug.map(x=>`<div class="sug"><b>${esc(x.title)}</b><small>${esc(x.kind)}, ${x.dated?esc(fmt(x.date,{weekday:'short',day:'numeric',month:'short'}))+(x.time?' at '+esc(x.time):''):'no date found'}. ${esc(x.note)}</small><div><button class="go" data-s="${esc(x.mail)}" data-keep>Add</button><button class="plain" data-s="${esc(x.mail)}">Not needed</button></div></div>`).join(''):'';
+function pickSug(id,keep){
+  const x=mail.sug.find(s=>s.mail==id);if(!x)return;mail.sug=mail.sug.filter(s=>s!=x);mail.gone=[...mail.gone,id].slice(-600);
+  if(keep){save('em-'+id,{title:x.title,date:x.date,time:x.time,note:x.note,repeat:'',kind:'task',source:'email',done:false,created:Date.now()});say('Added for '+fmt(x.date,{weekday:'long',day:'numeric',month:'long'}))}
+  else{draw();persist();say('Removed: '+x.title,()=>{mail.gone=mail.gone.filter(g=>g!=id);mail.sug.unshift(x);draw();persist()})}
+}
+const nid=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const go=d=>{day=d;view='day';draw()};
+$('week').onclick=e=>{const b=e.target.closest('[data-d]');if(b)go(b.dataset.d)};
+$('vday').onclick=()=>{view='day';draw()};$('vall').onclick=()=>{view='all';draw()};$('today').onclick=()=>go(now());$('find').oninput=draw;
+function toggle(id){
+  const t=items.get(id),done=!t.done,series=t.series||id;
+  save(id,{...t,series,done,doneAt:done?Date.now():null});
+  if(t.repeat){ // ticking a repeating task creates its next one; unticking removes it
+    let d=plus(t.date,+t.repeat);if(done)while(d<now())d=plus(d,+t.repeat);
+    if(done){const n=series+'-'+d;if(!items.has(n))save(n,{...t,series,date:d,done:false,doneAt:null})}
+    else for(const[k,v]of[...items])if(k!=id&&v.series==series&&v.date>t.date&&!v.done)save(k,null);
+  }
+  if(done)say('Done: '+t.title,()=>toggle(id));
+}
+// Swipe a finished task sideways to clear it. It is kept, hidden, so an email check never adds it again.
+let sw=null,swiped=false;
+$('list').addEventListener('pointerdown',e=>{swiped=false;const li=e.target.closest('li.on');sw=li&&e.isPrimary?{li,id:li.dataset.id,x:e.clientX,y:e.clientY,dx:0,go:false}:null});
+$('list').addEventListener('pointermove',e=>{
+  if(!sw)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
+  if(!sw.go){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){sw=null;return}if(Math.abs(dx)<10)return;sw.go=swiped=true;sw.li.classList.remove('back');try{sw.li.setPointerCapture(e.pointerId)}catch{}}
+  sw.dx=dx;sw.li.style.transform=`translateX(${dx}px)`;sw.li.style.opacity=Math.max(.15,1-Math.abs(dx)/sw.li.offsetWidth);
+});
+const endSwipe=e=>{
+  const w=sw;sw=null;if(!w||!w.go)return;w.li.classList.add('back');
+  if(e.type=='pointerup'&&Math.abs(w.dx)>Math.min(110,w.li.offsetWidth*.3)){
+    w.li.style.transform=`translateX(${w.dx>0?110:-110}%)`;w.li.style.opacity=0;
+    setTimeout(()=>{const t=items.get(w.id);if(!t)return;save(w.id,{...t,cleared:true});say('Cleared: '+t.title,()=>{const n=items.get(w.id);if(n)save(w.id,{...n,cleared:false})})},180);
+  }else w.li.style.transform=w.li.style.opacity='';
+};
+$('list').addEventListener('pointerup',endSwipe);$('list').addEventListener('pointercancel',endSwipe);
+$('list').onclick=e=>{
+  if(swiped){swiped=false;return}
+  const sg=e.target.closest('[data-s]');if(sg){pickSug(sg.dataset.s,'keep'in sg.dataset);return}
+  const li=e.target.closest('li');if(!li)return;const id=li.dataset.id;
+  if(e.target.closest('.tick')){toggle(id);return}
+  openEd(id);
+};
+function openEd(id,v){
+  const t=v||items.get(id);if(!t)return;editing=id;
+  $('etitle').value=t.title;$('edate').value=t.date;$('etime').value=t.time||'';$('erep').value=t.repeat||'';$('enote').value=t.note||'';
+  $('dlg').showModal();
+}
+const form=()=>({title:$('etitle').value.trim(),date:$('edate').value,time:$('etime').value,repeat:$('erep').value,note:$('enote').value.trim()});
+$('ed').onsubmit=e=>{e.preventDefault();const f=form();if(!f.title||!f.date||!items.has(editing))return;save(editing,{...items.get(editing),...f,edited:true});$('dlg').close()};
+$('cancel').onclick=()=>$('dlg').close();
+$('del').onclick=()=>{const id=editing,t=items.get(id);$('dlg').close();if(!t)return;save(id,t.source=='me'?null:{...t,cleared:true});say('Deleted: '+t.title,()=>save(id,t))};
+$('undo').onclick=()=>{$('toast').hidePopover();undo&&undo()};
+$('add').onsubmit=e=>{
+  e.preventDefault();let s=$('q').value.trim();if(!s)return;
+  let date=view=='day'?day:now(),time='';
+  s=s.replace(/\s*\b(?:at\s+)?(?:([01]?\d|2[0-3]):([0-5]\d)|(1[0-2]|[1-9])(?:[:.]([0-5]\d))?\s*(am|pm))\b/i,(m,a,b,c,d,p)=>{let H=a??c;if(p)H=(+c%12)+(/pm/i.test(p)?12:0);time=String(H).padStart(2,'0')+':'+(b||d||'00');return''});
+  s=s.replace(/\s*\b(tomorrow|today)\b/i,(m,w)=>{date=/tom/i.test(w)?plus(now(),1):now();return''}).trim()||$('q').value.trim();
+  save(nid(),{title:s,date,time,note:'',repeat:'',kind:'task',source:'me',done:false,created:Date.now()});
+  $('q').value='';if(date!=day||view!='day')say('Added for '+fmt(date,{weekday:'long',day:'numeric',month:'long'}));
+};
+// Roll over at midnight if the page is left open on today.
+const roll=()=>{const n=now();if(n!=last){if(day==last)day=n;last=n;draw()}};
+setInterval(roll,30000);document.addEventListener('visibilitychange',roll);
+const COLS=[['Teal','#086b67','#0a4f4c','#4fd1c5'],['Blue','#1f4fa3','#183b78','#8db6ff'],['Plum','#7a2a6c','#5a2050','#eb9bdc'],['Raspberry','#a81f4f','#7a183b','#ff8fb1'],['Green','#2c6b2f','#215024','#86d489'],['Charcoal','#3c4650','#2b333b','#b9c6d3']];
+const darkQ=matchMedia('(prefers-color-scheme:dark)');
+function paint(){
+  const c=COLS[set.col||0]||COLS[0],st=document.documentElement.style;c.slice(1).forEach((x,i)=>st.setProperty('--c'+(i+1),x));
+  N?.bar(darkQ.matches?c[2]:c[1]);
+  $('cols').innerHTML=COLS.map((x,i)=>`<button data-c="${i}" aria-label="${x[0]}" aria-pressed="${i==(set.col||0)}" style="background:${x[1]}"></button>`).join('');
+}
+darkQ.addEventListener('change',paint);
+function settings(){
+  $('calmsg').textContent=set.cal?'Events from your phone\'s calendar are shown in the planner.':'Add events from the calendar on this phone.';
+  $('calon').textContent=set.cal?'Refresh':'Show my phone\'s calendar';$('caloff').hidden=!set.cal;
+  const u=N?N.mailUser():'';$('mon').hidden=!u;$('moff').hidden=!!u;
+  $('mailmsg').textContent=busy?'Checking '+u+'…':u+(mail.last?', checked '+new Date(mail.last).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'}):'');
+  $('mgo').disabled=$('mcheck').disabled=busy;$('mgo').textContent=busy?'Connecting…':'Connect Gmail';
+  $('rem').value=set.rem??'';$('ver').textContent='Version '+(N?N.version():'preview');
+}
+$('gear').onclick=()=>{$('shead').textContent='Settings';settings();$('set').showModal()};
+$('sclose').onclick=()=>$('set').close();
+$('set').onclose=()=>{$('mpass').value='';$('merr').textContent='';if(!set.seen){set.seen=1;persist()}};
+$('cols').onclick=e=>{const b=e.target.closest('[data-c]');if(b){set.col=+b.dataset.c;paint();persist()}};
+$('calon').onclick=()=>N?.calendar(true);
+$('caloff').onclick=()=>{set.cal=0;for(const[k,v]of[...items])if(k.startsWith('ev-')&&!v.done)items.delete(k);draw();persist();settings()};
+$('gtwo').onclick=()=>N?.open('twostep');$('gpass').onclick=()=>N?.open('password');$('upd').onclick=()=>N?.open('latest');
+$('moff').onsubmit=e=>{
+  e.preventDefault();const u=$('muser').value.trim(),p=$('mpass').value.replace(/\s/g,'');
+  if(!/^[a-z]{16}$/i.test(p)){$('merr').textContent='That is not an app password. It should be 16 letters from Google, not your normal password.';return}
+  $('merr').textContent='';busy=true;settings();N?.mailConnect(u,p);
+};
+function checkMail(){if(N&&!busy&&N.mailUser()){busy=true;settings();N.mailCheck()}}
+$('mcheck').onclick=checkMail;
+$('mremove').onclick=()=>{N?.mailRemove();mail={gone:mail.gone,sug:[],last:0};draw();persist();settings();say('Gmail removed from this phone. You can also delete the app password in your Google account.')};
+$('rem').onchange=()=>{set.rem=$('rem').value;persist();if(set.rem!=='')N?.askNotify()};
+$('bsave').onclick=()=>N?.exportData(JSON.stringify({v:1,items:Object.fromEntries(items)}));
+$('bload').onclick=()=>N?.importData();
+const same=(a,b)=>a.date==b.date&&a.title.trim().toLowerCase()==b.title.trim().toLowerCase();
+const got={
+  resume(){if(!ready)return;roll();if(set.cal)N?.calendar(false);if(Date.now()-mail.last>30*60000)checkMail()},
+  cal(d){
+    if(d.error){if(d.error=='denied'){set.cal=0;persist();settings();say('Calendar access is off. To allow it, open Android Settings, Apps, Daily Planner, Permissions.')}else say('The calendar could not be read. Try again in a moment.');return}
+    const first=!set.cal,seen=new Set;set.cal=1;
+    for(const e of d.events){
+      if(e.date<d.from)continue;const id='ev-'+e.id+'-'+e.date,old=items.get(id),hol=/holiday|birthday/i.test(e.cal)||!e.time&&/birthday/i.test(e.title);
+      if([...items].some(([k,v])=>k!=id&&same(v,e)&&(!k.startsWith('ev-')||seen.has(k))))continue;
+      seen.add(id);
+      if(old)items.set(id,old.edited||old.done?old:{...old,title:e.title,time:e.time,note:e.place});
+      else items.set(id,hol?{title:e.title,date:e.date,kind:'holiday',source:'calendar'}:{title:e.title,date:e.date,time:e.time,note:e.place,repeat:'',kind:'task',source:'calendar',done:false,created:Date.now()});
+    }
+    // An event moved or removed in the calendar goes from the planner too, unless it was ticked or changed here
+    for(const[k,v]of[...items])if(k.startsWith('ev-')&&v.date>=d.from&&!seen.has(k)&&!v.done&&!v.edited)items.delete(k);
+    draw();persist();settings();if(first)say('Calendar added');
+  },
+  mail(d){
+    busy=false;
+    if(d.error){
+      const m={login:'Google did not accept that address and app password. Check both, or make a new app password.',offline:'Gmail could not be reached. Check your signal and try again.'}[d.error]||'Something went wrong reading Gmail. Try again.';
+      settings();$('merr').textContent=m;if($('moff').hidden&&(d.error!='offline'||$('set').open))say(m);return}
+    const first=!mail.last,known=new Set([...mail.gone,...mail.sug.map(x=>x.mail)]);let n=0;
+    mail.sug=mail.sug.filter(x=>!x.dated||x.date>=now());
+    for(const m of d.messages.sort((a,b)=>b.date-a.date)){
+      if(known.has(m.id)||items.has('em-'+m.id))continue;known.add(m.id);
+      const x=Rules.suggest(m,now());if(!x||mail.sug.some(y=>same(y,x))||[...items.values()].some(v=>same(v,x)))continue;
+      mail.sug.push(x);n++;
+    }
+    mail.sug.sort((a,b)=>a.date.localeCompare(b.date));mail.last=Date.now();$('mpass').value='';draw();persist();settings();
+    if(n)say(n+(n==1?' possible task':' possible tasks')+' found in your email');else if(first||$('set').open)say('Email checked. No new tasks found.');
+  },
+  import(d){
+    if(d.error||!d.items||typeof d.items!='object'){say('That file is not a planner backup.');return}
+    let n=0;for(const[k,v]of Object.entries(d.items))if(v&&typeof v.title=='string'&&/^\d{4}-\d\d-\d\d$/.test(v.date)&&!items.has(k)){items.set(k,v);n++}
+    draw();persist();say(n+(n==1?' item':' items')+' loaded');
+  },
+  export(d){say(d.error?'The copy could not be saved.':'Copy saved')},
+  notify(){set.rem='';persist();settings();say('Notifications are off. To allow them, open Android Settings, Apps, Daily Planner, Notifications.')}
+};
+window.onNative=(t,d)=>got[t]?.(d);
+window.goBack=()=>{for(const i of['dlg','set'])if($(i).open){$(i).close();return true}if(view!='day'||day!=now()){go(now());return true}return false};
+let j=null;try{j=JSON.parse(N?N.load():localStorage.planner)}catch{}
+if(j){items=new Map(Object.entries(j.items||{}));set=j.set||{};mail={...mail,...j.mail}}
+ready=true;paint();draw();remind();
+if(!set.seen){$('shead').textContent='Welcome to your planner';settings();$('set').showModal()}
+got.resume();
+}
+</script></body></html>
