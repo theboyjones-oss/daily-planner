@@ -12,9 +12,15 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,15 +33,44 @@ final class Mail {
 
     private static final String API = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
 
+    /** Adds the newest matching messages that have not been looked at before, reading a few at once. */
     static void recent(String token, String query, int max, Set<String> skip, JSONArray into) throws IOException, JSONException {
-        JSONArray list = get(token, API + "?maxResults=" + max + "&q=" + URLEncoder.encode(query, "UTF-8")).optJSONArray("messages");
-        for (int i = 0; list != null && i < list.length(); i++) {
-            String id = list.getJSONObject(i).getString("id");
-            if (!skip.contains(id)) into.put(parse(get(token, API + "/" + id + "?format=full")));
+        List<String> ids = new ArrayList<>();
+        String page = "";
+        do {
+            JSONObject r = get(token, API + "?maxResults=500&q=" + URLEncoder.encode(query, "UTF-8") + (page.isEmpty() ? "" : "&pageToken=" + URLEncoder.encode(page, "UTF-8")));
+            JSONArray list = r.optJSONArray("messages");
+            for (int i = 0; list != null && i < list.length() && ids.size() < max; i++) {
+                String id = list.getJSONObject(i).getString("id");
+                if (skip.add(id)) ids.add(id);
+            }
+            page = r.optString("nextPageToken");
+        } while (!page.isEmpty() && ids.size() < max);
+        ExecutorService pool = Executors.newFixedThreadPool(6);
+        try {
+            List<Future<JSONObject>> all = new ArrayList<>();
+            for (String id : ids) all.add(pool.submit(() -> parse(get(token, API + "/" + id + "?format=full"))));
+            for (Future<JSONObject> f : all) into.put(f.get());
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof IOException) throw (IOException) e.getCause();
+            throw new IOException(e);
+        } catch (InterruptedException e) { throw new IOException(e);
+        } finally { pool.shutdownNow(); }
+    }
+
+    /** One request. If Gmail says to slow down, it waits and tries again. */
+    private static JSONObject get(String token, String url) throws IOException, JSONException {
+        for (int go = 0; ; go++) {
+            try { return once(token, url); }
+            catch (HttpException e) {
+                boolean busy = e.code == 429 || e.code >= 500 || e.code == 403 && e.getMessage().contains("ateLimitExceeded");
+                if (!busy || go == 3) throw e;
+                try { Thread.sleep(1500L << go); } catch (InterruptedException x) { throw new IOException(x); }
+            }
         }
     }
 
-    private static JSONObject get(String token, String url) throws IOException, JSONException {
+    private static JSONObject once(String token, String url) throws IOException, JSONException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
@@ -60,7 +95,7 @@ final class Mail {
                 .replaceAll("[ \\t\\r]+", " ").replaceAll(" ?\\n[ \\n]*", "\n").trim();
         return new JSONObject().put("id", m.getString("id")).put("date", Long.parseLong(m.optString("internalDate", "0")))
                 .put("from", from.isEmpty() ? raw.replaceAll("[<>]", "").trim() : from).put("subject", header(p, "Subject"))
-                .put("text", t.length() > 12000 ? t.substring(0, 12000) : t);
+                .put("text", t.length() > 6000 ? t.substring(0, 6000) : t);
     }
 
     private static String header(JSONObject part, String name) throws JSONException {

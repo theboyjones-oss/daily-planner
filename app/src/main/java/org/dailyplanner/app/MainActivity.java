@@ -241,22 +241,36 @@ public class MainActivity extends Activity {
         String m = String.valueOf(e.getMessage());
         if (c == 16 || c == 12501) error("mail", "cancelled");
         else if (c == 7) error("mail", "offline");
-        else if (c == 10 || m.contains("28444") || m.toLowerCase(Locale.ROOT).contains("developer console")) error("mail", "setup");
+        else if (c == 10 || m.contains("28444") || m.contains("UNREGISTERED_ON_API_CONSOLE") || m.toLowerCase(Locale.ROOT).contains("developer console")) error("mail", "setup");
         else error("mail", "Google error " + c + ": " + m);
+    }
+
+    private static final String INBOX = "in:inbox -category:promotions -category:social";
+    private static final String WORDS = "{appointment consultation interview checkup booking reservation reserved itinerary flight \"e-ticket\" eticket departure "
+            + "\"boarding pass\" \"check-in\" tickets invoice bill overdue instalment \"payment due\" \"direct debit\" renew renewal renews expires expiry MOT deadline rsvp reminder \"action required\" \"parents evening\"}";
+
+    private static Set<String> with(Set<String> skip, JSONArray got) throws JSONException {
+        Set<String> s = new HashSet<>(skip);
+        for (int i = 0; i < got.length(); i++) s.add(got.getJSONObject(i).getString("id"));
+        return s;
     }
 
     /** Reads every added account. One that needs signing in again is reported and the others still work. */
     private void readMail(Set<String> skip) {
-        JSONArray list = accounts(), mails = new JSONArray(), again = new JSONArray();
+        JSONArray list = accounts(), all = new JSONArray(), again = new JSONArray();
         String problem = "";
         for (int i = 0; i < list.length(); i++) {
             String name = list.optString(i);
             try {
                 for (int go = 0; ; go++) {
+                    JSONArray mails;
                     AuthorizationResult r = authorize(name);
                     if (r.hasResolution() || r.getAccessToken() == null) { again.put(name); break; }
                     try {
-                        Mail.recent(r.getAccessToken(), "in:inbox newer_than:21d -category:promotions -category:social", 60, skip, mails);
+                        // Everything from the last 3 weeks, then 180 days of anything that mentions a likely word
+                        Mail.recent(r.getAccessToken(), INBOX + " newer_than:21d", 300, new HashSet<>(skip), mails = new JSONArray());
+                        Mail.recent(r.getAccessToken(), INBOX + " newer_than:180d " + WORDS, 700, with(skip, mails), mails);
+                        for (int k = 0; k < mails.length(); k++) all.put(mails.get(k));
                         break;
                     } catch (Mail.HttpException e) {
                         if (e.code == 401 && go == 0) { // an old token was still cached
@@ -273,7 +287,7 @@ public class MainActivity extends Activity {
             } catch (IOException e) { problem = "offline";
             } catch (JSONException | ExecutionException | TimeoutException | InterruptedException e) { problem = "failed"; }
         }
-        try { tell("mail", new JSONObject().put("messages", mails).put("again", again).put("problem", problem).toString()); }
+        try { tell("mail", new JSONObject().put("messages", all).put("again", again).put("problem", problem).toString()); }
         catch (JSONException e) { error("mail", "failed"); }
     }
 

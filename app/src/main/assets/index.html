@@ -66,7 +66,7 @@ h2 small{font-weight:400;font-size:14px;color:var(--soft);margin-left:8px}
 .sug div{display:flex;gap:8px;margin-top:8px}.sug .go{min-height:44px}.plain{font-weight:600;padding:0 12px;color:var(--mark)}
 #set{width:min(520px,96vw);max-height:92vh;overflow:auto}#set h2{margin:22px 0 6px}#set h1{font-size:28px}#set p{margin:4px 0 10px;font-size:15px}#set ol{margin:0 0 12px;padding-left:22px;font-size:15px}#set li{display:list-item;border:0;padding:2px 0}
 #cols{display:flex;gap:10px;flex-wrap:wrap}#cols button{width:46px;height:46px;border-radius:23px;border:4px solid var(--card)}#cols [aria-pressed=true]{outline:3px solid var(--ink)}
-.acc{border-bottom:1px solid var(--line);margin-bottom:8px}.acc span{flex:1;overflow-wrap:anywhere;font-weight:600}.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.out{border:2px solid var(--line);border-radius:12px;padding:0 14px;font-weight:600}.warn{color:var(--mark);font-weight:600}
+.acc{border-bottom:1px solid var(--line);margin-bottom:8px}.warn{overflow-wrap:anywhere}.acc span{flex:1 1 100%;overflow-wrap:anywhere;font-weight:600}.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.out{border:2px solid var(--line);border-radius:12px;padding:0 14px;font-weight:600}.warn{color:var(--mark);font-weight:600}
 .go{background:var(--main);color:#fff;font-weight:700;border-radius:12px;padding:0 20px;min-height:50px}
 #toast{position:fixed;inset:auto;margin:0;border:0;bottom:86px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:2px 8px 2px 16px;min-height:46px;align-items:center;gap:8px;width:max-content;max-width:92vw}
 #toast:popover-open{display:flex}#toast button{font-weight:700;padding:0 10px;text-decoration:underline}
@@ -84,7 +84,7 @@ dialog input,dialog select,dialog textarea{display:block;width:100%;min-height:4
 <h2>Colour</h2><div id="cols"></div>
 <h2>Calendar</h2><p id="calmsg"></p><div class="line"><button class="out" id="calon">Show my phone's calendar</button><button class="plain" id="caloff">Turn off</button></div>
 <h2>Gmail</h2>
-<p>The planner looks through new emails, suggests tasks and lets you choose which to keep. It only reads: it never sends, changes or deletes mail.</p>
+<p>The planner looks through the last 180 days of email, suggests tasks and lets you choose which to keep. It only reads: it never sends, changes or deletes mail.</p>
 <div id="accs"></div><p id="merr" class="warn" role="alert"></p><div class="line"><button class="go" id="madd">Add Gmail account</button><button class="plain" id="mcheck">Check now</button></div><p id="mailmsg"></p>
 <h2>Reminders</h2><label>For tasks with a time<select id="rem"><option value="">Off</option><option value="0">At the time</option><option value="15">15 minutes before</option><option value="60">1 hour before</option><option value="1440">1 day before</option></select></label>
 <h2>Backup</h2><p>Your tasks live only on this phone, so save a copy now and then.</p><div class="line"><button class="out" id="bsave">Save a copy</button><button class="out" id="bload">Load a copy</button></div>
@@ -109,7 +109,7 @@ const plus=(k,n)=>{const d=dt(k);d.setDate(d.getDate()+n);return key(d)};
 const fmt=(k,o)=>dt(k).toLocaleDateString('en-GB',o);
 const now=()=>key(new Date());
 const N=window.Native||null;
-let items=new Map,set={},mail={gone:[],sug:[],last:0,seen:[],again:[]},ready=false,day=now(),view='day',editing=null,undo=null,timer,last=now(),busy=false;
+let items=new Map,set={},mail={gone:[],sug:[],last:0,seen:[],again:[],keys:[]},ready=false,day=now(),view='day',editing=null,undo=null,timer,last=now(),busy=false;
 const say=(m,u)=>{$('tmsg').textContent=m;undo=u||null;$('undo').hidden=!u;$('toast').hidePopover();$('toast').showPopover();clearTimeout(timer);timer=setTimeout(()=>$('toast').hidePopover(),6000)};
 function persist(){
   const j=JSON.stringify({v:1,items:Object.fromEntries(items),set,mail});let ok=true;
@@ -161,9 +161,9 @@ function draw(){
 }
 const sugs=()=>day==now()&&mail.sug.length?'<h2>Found in your email</h2>'+mail.sug.map(x=>`<div class="sug"><b>${esc(x.title)}</b><small>${esc(x.kind)}, ${x.dated?esc(fmt(x.date,{weekday:'short',day:'numeric',month:'short'}))+(x.time?' at '+esc(x.time):''):'no date found'}. ${esc(x.note)}</small><div><button class="go" data-s="${esc(x.mail)}" data-keep>Add</button><button class="plain" data-s="${esc(x.mail)}">Not needed</button></div></div>`).join(''):'';
 function pickSug(id,keep){
-  const x=mail.sug.find(s=>s.mail==id);if(!x)return;mail.sug=mail.sug.filter(s=>s!=x);mail.gone=[...mail.gone,id].slice(-600);
+  const x=mail.sug.find(s=>s.mail==id);if(!x)return;mail.sug=mail.sug.filter(s=>s!=x);if(x.key)mail.keys=[...mail.keys,x.key].slice(-600);mail.gone=[...mail.gone,id].slice(-600);
   if(keep){save('em-'+id,{title:x.title,date:x.date,time:x.time,note:x.note,repeat:'',kind:'task',source:'email',done:false,created:Date.now()});say('Added for '+fmt(x.date,{weekday:'long',day:'numeric',month:'long'}))}
-  else{draw();persist();say('Removed: '+x.title,()=>{mail.gone=mail.gone.filter(g=>g!=id);mail.sug.unshift(x);draw();persist()})}
+  else{draw();persist();say('Removed: '+x.title,()=>{mail.gone=mail.gone.filter(g=>g!=id);mail.keys=mail.keys.filter(k=>k!=x.key);mail.sug.unshift(x);draw();persist()})}
 }
 const nid=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const go=d=>{day=d;view='day';draw()};
@@ -238,7 +238,7 @@ function settings(){
   const u=accounts();
   $('accs').innerHTML=u.map(x=>`<div class="line acc"><span>${esc(x)}</span>${mail.again.includes(x)?`<button class="out" data-again="${esc(x)}">Sign in again</button>`:''}<button class="plain" data-rm="${esc(x)}">Remove</button></div>`).join('');
   $('mcheck').hidden=!u.length;$('madd').textContent=u.length?'Add another account':'Add Gmail account';$('madd').disabled=$('mcheck').disabled=busy;
-  $('mailmsg').textContent=busy?'Working…':u.length&&mail.last?'Last checked '+new Date(mail.last).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'}):'';
+  $('mailmsg').textContent=busy?'Checking up to 180 days of email. The first time can take a minute or two…':u.length&&mail.last?'Last checked '+new Date(mail.last).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'}):'';
   $('rem').value=set.rem??'';$('ver').textContent='Version '+(N?N.version():'preview');
 }
 $('gear').onclick=()=>{$('shead').textContent='Settings';settings();$('set').showModal()};
@@ -285,10 +285,11 @@ const got={
     for(const m of d.messages.sort((a,b)=>b.date-a.date)){
       mail.seen.push(m.id);
       if(known.has(m.id)||items.has('em-'+m.id))continue;known.add(m.id);
-      const x=Rules.suggest(m,now());if(!x||mail.sug.some(y=>same(y,x))||[...items.values()].some(v=>same(v,x)))continue;
+      const x=Rules.suggest(m,now());// several emails from one sender about the same day are one task: the newest wins
+      if(!x||x.key&&(mail.keys.includes(x.key)||mail.sug.some(y=>y.key==x.key))||mail.sug.some(y=>same(y,x))||[...items.values()].some(v=>same(v,x)))continue;
       mail.sug.push(x);n++;
     }
-    mail.sug.sort((a,b)=>a.date.localeCompare(b.date));mail.seen=mail.seen.slice(-1500);if(!why)mail.last=Date.now();draw();persist();settings();
+    mail.sug.sort((a,b)=>a.date.localeCompare(b.date));mail.seen=mail.seen.slice(-6000);if(!why)mail.last=Date.now();draw();persist();settings();
     if(d.again.length)say('Open settings to sign in to Gmail again');else if(n)say(n+(n==1?' possible task':' possible tasks')+' found in your email');else if(!why&&(first||$('set').open))say('Email checked. No new tasks found.');
   },
   import(d){

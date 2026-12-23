@@ -54,7 +54,7 @@ const Rules=(()=>{
     }
     let tm='';
     if(hit&&(kind[3]||kind[0]=='Delivery')){tm=time(src.slice(hit.end,hit.end+60).split('\n').slice(0,2).join(' '))||time(src.slice(Math.max(0,hit.i-30),hit.i));if(!tm&&src==subj)tm=time(subj)}
-    return{mail:m.id,kind:kind[0],title:subj.length>90?subj.slice(0,88).trim()+'…':subj,date:hit?hit.k:today,time:tm,dated:!!hit,
+    return{mail:m.id,key:hit?[kind[0],hit.k,(m.from||'').toLowerCase()].join('|'):'',kind:kind[0],title:subj.length>90?subj.slice(0,88).trim()+'…':subj,date:hit?hit.k:today,time:tm,dated:!!hit,
       note:'From '+(m.from||'an email')+(m.date?', '+new Date(m.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'')};
   }
   return{suggest};
