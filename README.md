@@ -7,8 +7,13 @@ https://github.com/theboyjones-oss/daily-planner/releases/latest/download/DailyP
 
 - Day view, everything view, search, repeats, carried-over tasks, swipe to clear.
 - Reads the phone's own calendar, if allowed.
-- One Gmail account per phone, read-only over IMAP with a Google app password. Rules in `assets/rules.js` suggest tasks and the user picks which to keep.
+- Gmail accounts already on the phone, added with Google sign-in (read-only). Rules in `assets/rules.js` suggest tasks and the user picks which to keep.
 - Reminders, backup and restore.
 
 ## Signing
 Repository secrets `PLANNER_KEYSTORE_B64` and `PLANNER_KS_PASS` sign every build with one key, so each APK installs over the last. Without them the build runs but nothing is published.
+
+## Google sign-in
+Needs a Google Cloud project with the Gmail API on and an Android OAuth client for package `org.dailyplanner.app`
+with the signing key's SHA-1: `4C:1D:49:05:31:D1:8A:E0:F9:57:5E:B2:F4:B5:34:19:10:E6:28:DD`. The project's audience must be
+published ("In production"), or Google signs everyone out after 7 days.
