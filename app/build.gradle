@@ -43,3 +43,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // Google's account sign-in
+    implementation 'com.google.android.gms:play-services-auth:22.0.0'
+}

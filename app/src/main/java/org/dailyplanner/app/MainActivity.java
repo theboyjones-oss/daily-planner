@@ -1,6 +1,8 @@
 package org.dailyplanner.app;
 
 import android.Manifest;
+import android.accounts.Account;
+import android.accounts.AccountManager;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ContentUris;
@@ -19,6 +21,16 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import com.google.android.gms.auth.api.identity.AuthorizationClient;
+import com.google.android.gms.auth.api.identity.AuthorizationRequest;
+import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.ClearTokenRequest;
+import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.Scope;
+import com.google.android.gms.tasks.Tasks;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -31,22 +43,31 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public class MainActivity extends Activity {
-    private static final int CAL = 1, NOTIFY = 2, EXPORT = 3, IMPORT = 4;
+    private static final int CAL = 1, NOTIFY = 2, EXPORT = 3, IMPORT = 4, PICK = 5, CONSENT = 6;
+    private static final List<Scope> READ_MAIL = Collections.singletonList(new Scope("https://www.googleapis.com/auth/gmail.readonly"));
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private WebView web;
-    private Vault vault;
+    private String adding = "";
     private String exporting = "";
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        vault = new Vault(this);
+        if (b != null) adding = b.getString("adding", "");
+        deleteSharedPreferences("mail"); // where version 1 kept an app password
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -60,6 +81,11 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Native");
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putString("adding", adding);
     }
 
     @Override protected void onResume() {
@@ -101,6 +127,20 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent d) {
         super.onActivityResult(code, result, d);
+        if (code == PICK) {
+            String name = result == RESULT_OK && d != null ? d.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) : null;
+            if (name == null) error("mail", "cancelled"); else signIn(name);
+            return;
+        }
+        if (code == CONSENT) {
+            work.execute(() -> {
+                try {
+                    AuthorizationResult r = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(d);
+                    finishSignIn(r);
+                } catch (ApiException e) { googleError(e); }
+            });
+            return;
+        }
         if (result != RESULT_OK || d == null || d.getData() == null) return;
         Uri u = d.getData();
         if (code == EXPORT) run("export", () -> {
@@ -154,16 +194,87 @@ public class MainActivity extends Activity {
         } catch (JSONException e) { error("cal", "failed"); }
     }
 
-    private void readMail(String user, String pass, boolean save) {
-        try (Mail m = Mail.gmail(user, pass)) {
-            if (save) vault.set(user, pass);
-            JSONArray a = new JSONArray();
-            for (Mail.Msg x : m.recent("newer_than:21d -category:promotions -category:social", 60))
-                a.put(new JSONObject().put("id", x.id).put("from", x.from).put("subject", x.subject).put("text", x.text).put("date", x.date));
-            tell("mail", new JSONObject().put("user", user).put("messages", a).toString());
-        } catch (Mail.AuthException e) { error("mail", "login");
-        } catch (IOException e) { error("mail", "offline");
-        } catch (java.security.GeneralSecurityException | JSONException e) { error("mail", "failed"); }
+    private JSONArray accounts() {
+        try { return new JSONArray(getSharedPreferences("google", MODE_PRIVATE).getString("accounts", "[]")); } catch (JSONException e) { return new JSONArray(); }
+    }
+
+    private void setAccount(String name, boolean keep) {
+        JSONArray old = accounts(), a = new JSONArray();
+        for (int i = 0; i < old.length(); i++) if (!old.optString(i).equalsIgnoreCase(name)) a.put(old.optString(i));
+        if (keep) a.put(name);
+        getSharedPreferences("google", MODE_PRIVATE).edit().putString("accounts", a.toString()).commit();
+    }
+
+    private AuthorizationResult authorize(String name) throws IOException, ApiException {
+        AuthorizationRequest q = AuthorizationRequest.builder().setRequestedScopes(READ_MAIL).setAccount(new Account(name, "com.google")).build();
+        try {
+            return Tasks.await(Identity.getAuthorizationClient(this).authorize(q), 60, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof ApiException) throw (ApiException) e.getCause();
+            throw new IOException(e);
+        } catch (TimeoutException | InterruptedException e) { throw new IOException(e); }
+    }
+
+    private void signIn(String name) {
+        adding = name;
+        run("mail", () -> {
+            try {
+                AuthorizationResult r = authorize(name);
+                if (!r.hasResolution()) { finishSignIn(r); return; }
+                runOnUiThread(() -> {
+                    try { startIntentSenderForResult(r.getPendingIntent().getIntentSender(), CONSENT, null, 0, 0, 0); }
+                    catch (android.content.IntentSender.SendIntentException e) { error("mail", "failed"); }
+                });
+            } catch (ApiException e) { googleError(e);
+            } catch (IOException e) { error("mail", "offline"); }
+        });
+    }
+
+    private void finishSignIn(AuthorizationResult r) {
+        if (r.getAccessToken() == null || !r.getGrantedScopes().contains(READ_MAIL.get(0).getScopeUri())) { error("mail", "scope"); return; }
+        setAccount(adding, true);
+        tell("mailAdded", JSONObject.quote(adding));
+    }
+
+    private void googleError(ApiException e) {
+        int c = e.getStatusCode();
+        String m = String.valueOf(e.getMessage());
+        if (c == 16 || c == 12501) error("mail", "cancelled");
+        else if (c == 7) error("mail", "offline");
+        else if (c == 10 || m.contains("28444") || m.toLowerCase(Locale.ROOT).contains("developer console")) error("mail", "setup");
+        else error("mail", "Google error " + c + ": " + m);
+    }
+
+    /** Reads every added account. One that needs signing in again is reported and the others still work. */
+    private void readMail(Set<String> skip) {
+        JSONArray list = accounts(), mails = new JSONArray(), again = new JSONArray();
+        String problem = "";
+        for (int i = 0; i < list.length(); i++) {
+            String name = list.optString(i);
+            try {
+                for (int go = 0; ; go++) {
+                    AuthorizationResult r = authorize(name);
+                    if (r.hasResolution() || r.getAccessToken() == null) { again.put(name); break; }
+                    try {
+                        Mail.recent(r.getAccessToken(), "in:inbox newer_than:21d -category:promotions -category:social", 60, skip, mails);
+                        break;
+                    } catch (Mail.HttpException e) {
+                        if (e.code == 401 && go == 0) { // an old token was still cached
+                            Tasks.await(Identity.getAuthorizationClient(this).clearToken(ClearTokenRequest.builder().setToken(r.getAccessToken()).build()), 20, TimeUnit.SECONDS);
+                            continue;
+                        }
+                        if (e.code == 401) { again.put(name); break; }
+                        String b = e.getMessage();
+                        problem = b.contains("SERVICE_DISABLED") || b.contains("accessNotConfigured") ? "api" : b.contains("SCOPE") ? "scope" : "Gmail error " + e.code;
+                        break;
+                    }
+                }
+            } catch (ApiException e) { problem = e.getStatusCode() == 7 ? "offline" : "Google error " + e.getStatusCode() + ": " + e.getMessage();
+            } catch (IOException e) { problem = "offline";
+            } catch (JSONException | ExecutionException | TimeoutException | InterruptedException e) { problem = "failed"; }
+        }
+        try { tell("mail", new JSONObject().put("messages", mails).put("again", again).put("problem", problem).toString()); }
+        catch (JSONException e) { error("mail", "failed"); }
     }
 
     /** Everything the page can ask for. The page is only ever the copy inside the app. */
@@ -200,18 +311,30 @@ public class MainActivity extends Activity {
             else error("cal", "denied");
         }
 
-        @JavascriptInterface public String mailUser() { return vault.user(); }
+        @JavascriptInterface public String mailAccounts() { return accounts().toString(); }
 
-        @JavascriptInterface public void mailConnect(String user, String pass) { run("mail", () -> readMail(user, pass, true)); }
-
-        @JavascriptInterface public void mailCheck() {
-            run("mail", () -> {
-                try { readMail(vault.user(), vault.pass(), false); }
-                catch (java.security.GeneralSecurityException | IOException e) { error("mail", "login"); }
+        /** Shows the phone's own list of Google accounts, or goes straight to signing one in again. */
+        @JavascriptInterface public void mailAdd(String name) {
+            if (!name.isEmpty()) { runOnUiThread(() -> signIn(name)); return; }
+            Intent i = AccountManager.newChooseAccountIntent(null, null, new String[]{"com.google"}, null, null, null, null);
+            runOnUiThread(() -> {
+                try { startActivityForResult(i, PICK); } catch (ActivityNotFoundException e) { error("mail", "failed"); }
             });
         }
 
-        @JavascriptInterface public void mailRemove() { vault.clear(); }
+        @JavascriptInterface public void mailCheck(String seen) {
+            run("mail", () -> {
+                Set<String> skip = new HashSet<>();
+                try { JSONArray a = new JSONArray(seen); for (int i = 0; i < a.length(); i++) skip.add(a.getString(i)); } catch (JSONException ignored) { }
+                readMail(skip);
+            });
+        }
+
+        @JavascriptInterface public void mailRemove(String name) {
+            setAccount(name, false);
+            AuthorizationClient c = Identity.getAuthorizationClient(MainActivity.this);
+            c.revokeAccess(RevokeAccessRequest.builder().setAccount(new Account(name, "com.google")).setScopes(READ_MAIL).build());
+        }
 
         @JavascriptInterface public void remind(String json) { Reminders.set(MainActivity.this, json); }
 
@@ -234,10 +357,8 @@ public class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void open(String page) {
-            String u = page.equals("password") ? "https://myaccount.google.com/apppasswords"
-                    : page.equals("twostep") ? "https://myaccount.google.com/signinoptions/twosv"
-                    : "https://github.com/theboyjones-oss/daily-planner/releases/latest/download/DailyPlanner.apk";
+        @JavascriptInterface public void openLatest() {
+            String u = "https://github.com/theboyjones-oss/daily-planner/releases/latest/download/DailyPlanner.apk";
             runOnUiThread(() -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (ActivityNotFoundException ignored) { }
             });
