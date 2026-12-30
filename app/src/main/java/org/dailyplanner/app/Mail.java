@@ -59,7 +59,7 @@ final class Mail {
     }
 
     /** One request. If Gmail says to slow down, it waits and tries again. */
-    private static JSONObject get(String token, String url) throws IOException, JSONException {
+    static JSONObject get(String token, String url) throws IOException, JSONException {
         for (int go = 0; ; go++) {
             try { return once(token, url); }
             catch (HttpException e) {
@@ -74,7 +74,7 @@ final class Mail {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
-        c.setRequestProperty("Authorization", "Bearer " + token);
+        if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
         try {
             int code = c.getResponseCode();
             ByteArrayOutputStream o = new ByteArrayOutputStream();

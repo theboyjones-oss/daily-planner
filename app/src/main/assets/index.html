@@ -58,6 +58,14 @@ li{display:grid;grid-template-columns:48px minmax(0,1fr);border-bottom:1px solid
 .hol{background:var(--sun);color:#2b1a00;border-radius:12px;padding:12px 16px;margin-top:14px;font-weight:700}
 li.on{touch-action:pan-y;user-select:none;-webkit-user-select:none}li.back{transition:transform .18s,opacity .18s}
 h2 small{font-weight:400;font-size:14px;color:var(--soft);margin-left:8px}
+#glance{border-bottom:1px solid var(--line);padding:14px 0}#glance p{margin:0 0 6px}#glance p:last-child{margin:0}#glance strong{color:var(--mark)}
+.card{background:light-dark(#eef4f3,#121b1a);border-radius:14px;padding:14px 16px;margin-top:16px}.card p{margin:0 0 8px}.card b{font-size:17px}.card .line{margin-top:8px}.card .go{min-height:44px}
+.soon{display:grid;grid-template-columns:92px minmax(0,1fr);width:100%;text-align:left;border-bottom:1px solid var(--line);padding:10px 0;align-items:baseline}.soon span{color:var(--mark);font-weight:600}.soon b{font-weight:500;overflow-wrap:anywhere}
+.head{display:flex;align-items:end;justify-content:space-between}.some{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;padding:4px 0}
+#wrap{margin-top:26px;border-top:3px solid var(--mark);padding-top:4px}#wrap textarea{display:block;width:100%;min-height:84px;border:2px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px;margin:6px 0;font-size:16px}#wrap label{font-weight:600}
+.days{display:flex;gap:4px;margin:4px 0 14px}.days button{flex:1;padding:0;border:2px solid var(--line);border-radius:10px;font-size:14px;font-weight:600}.days [aria-pressed=true]{background:var(--main);border-color:var(--main);color:#fff}
+dialog .chk{display:flex;align-items:center;gap:10px}dialog .chk input{width:24px;min-height:24px;margin:0;accent-color:var(--main)}
+#past{max-height:88vh;overflow:auto}#past p{white-space:pre-line;overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding-bottom:10px}
 #empty{padding:36px 0;font-size:18px;max-width:30ch}
 #add{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:10px 0 max(12px,env(safe-area-inset-bottom,0px))}
 #add .w{display:flex;gap:8px}
@@ -77,7 +85,8 @@ dialog input,dialog select,dialog textarea{display:block;width:100%;min-height:4
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .act{display:flex;gap:6px;align-items:center}.act .go{margin-left:auto}.act button:not(.go){padding:0 10px;font-weight:600}#del{color:var(--mark)}
 </style>
-<main class="w"><input id="find" type="search" placeholder="Search everything" aria-label="Search everything" hidden><div id="list"></div><p id="empty" role="status">Opening your planner…</p></main>
+<main class="w"><input id="find" type="search" placeholder="Search everything" aria-label="Search everything" hidden><div id="list"></div><p id="empty" role="status">Opening your planner…</p>
+<section id="wrap" hidden><h2 id="wh"></h2><div id="wleft"></div><label for="note">One good thing about the day</label><textarea id="note" placeholder="A line is plenty"></textarea><button class="plain" id="wpast">Look back at past notes</button></section></main>
 <form id="add"><div class="w"><input id="q" placeholder="Add a task, e.g. Call garage 3pm" aria-label="Add a task" autocomplete="off" enterkeyhint="done"><button class="go">Add</button></div></form>
 <dialog id="set" aria-label="Settings">
 <div class="line"><h1 id="shead">Settings</h1><button class="go" id="sclose" style="margin-left:auto">Done</button></div>
@@ -87,6 +96,10 @@ dialog input,dialog select,dialog textarea{display:block;width:100%;min-height:4
 <p>The planner looks through the last 180 days of email, suggests tasks and lets you choose which to keep. It only reads: it never sends, changes or deletes mail.</p>
 <div id="accs"></div><p id="merr" class="warn" role="alert"></p><div class="line"><button class="go" id="madd">Add Gmail account</button><button class="plain" id="mcheck">Check now</button></div><p id="mailmsg"></p>
 <h2>Reminders</h2><label>For tasks with a time<select id="rem"><option value="">Off</option><option value="0">At the time</option><option value="15">15 minutes before</option><option value="60">1 hour before</option><option value="1440">1 day before</option></select></label>
+<h2 id="hday">Every day</h2><p>Two short notifications: what the day holds, then a reminder to round it off.</p>
+<div class="two"><label>Morning briefing<select id="am"></select></label><label>Evening round-off<select id="pm"></select></label></div>
+<button class="out" id="wid">Add the planner to your home screen</button>
+<h2>Weather</h2><p id="wxmsg"></p><form id="wxf" class="line"><label style="flex:1;margin:0">Your town<input id="town" autocomplete="off"></label><button class="out" style="align-self:end;min-height:48px">Find</button></form><div id="towns"></div><p>Weather from Open-Meteo.com. Only the town is sent.</p>
 <h2>Backup</h2><p>Your tasks live only on this phone, so save a copy now and then.</p><div class="line"><button class="out" id="bsave">Save a copy</button><button class="out" id="bload">Load a copy</button></div>
 <h2>App</h2><p id="ver"></p><button class="out" id="upd">Download the latest version</button>
 </dialog>
@@ -96,9 +109,14 @@ dialog input,dialog select,dialog textarea{display:block;width:100%;min-height:4
 <div class="two"><label>Day<input id="edate" type="date" required></label><label>Time<input id="etime" type="time"></label></div>
 <label>Repeat<select id="erep"><option value="">Never</option><option value="1">Every day</option><option value="7">Every week</option></select></label>
 <label>Notes<textarea id="enote" rows="3"></textarea></label>
+<label class="chk"><input id="ecount" type="checkbox">Count down to this day</label><button type="button" class="plain" id="esome" style="padding-left:0">Move to Someday (no date)</button>
 <div class="act"><button type="button" id="del">Delete</button><button type="button" id="cancel">Cancel</button><button class="go">Save</button></div>
 </form></dialog>
 
+<dialog id="rdlg" aria-label="Routine"><form id="rf"><label>Routine<input id="rtitle" required placeholder="e.g. Go for a walk"></label><div id="rideas" class="line" style="margin-bottom:12px"></div>
+<label style="margin:0">On these days</label><div class="days" id="rdays"></div><label>Remind me at (optional)<input id="rtime" type="time"></label>
+<div class="act"><button type="button" id="rdel" class="plain">Delete</button><button type="button" id="rcancel">Cancel</button><button class="go">Save</button></div></form></dialog>
+<dialog id="past" aria-label="Past notes"><div class="line"><h1 style="font-size:26px">Past notes</h1><button class="go" id="pclose" style="margin-left:auto">Done</button></div><div id="plist"></div></dialog>
 <script src="rules.js"></script>
 <script>
 {
@@ -110,22 +128,90 @@ const fmt=(k,o)=>dt(k).toLocaleDateString('en-GB',o);
 const now=()=>key(new Date());
 const N=window.Native||null;
 let items=new Map,set={},mail={gone:[],sug:[],last:0,seen:[],again:[],keys:[]},ready=false,day=now(),view='day',editing=null,undo=null,timer,last=now(),busy=false;
+let rout=[],log={},diary={},some=[],wx=null,wday='',skip=0;
 const say=(m,u)=>{$('tmsg').textContent=m;undo=u||null;$('undo').hidden=!u;$('toast').hidePopover();$('toast').showPopover();clearTimeout(timer);timer=setTimeout(()=>$('toast').hidePopover(),6000)};
 function persist(){
-  const j=JSON.stringify({v:1,items:Object.fromEntries(items),set,mail});let ok=true;
+  const j=JSON.stringify({v:1,items:Object.fromEntries(items),set,mail,rout,log,diary,some,wx});let ok=true;
   if(N)ok=N.save(j);else try{localStorage.planner=j}catch{ok=false}
   if(!ok)say('That did not save. Check that your phone has free space.');
   remind();
 }
 let remT;
-function remind(){clearTimeout(remT);remT=setTimeout(()=>{ // the next 100 reminders, handed to Android
+function remind(){clearTimeout(remT);remT=setTimeout(()=>{ // the next reminders, handed to Android
   if(!N)return;const t0=Date.now(),l=[];
   if(set.rem!=null&&set.rem!=='')for(const[id,t]of items)if(t.time&&!t.done&&!t.cleared&&t.kind!='holiday'){
     const d=dt(t.date),[h,m]=t.time.split(':');d.setHours(h,m);const at=+d-set.rem*60000;
     if(at>t0)l.push({id,at,title:t.title,text:fmt(t.date,{weekday:'short',day:'numeric',month:'short'})+' at '+t.time});
   }
-  N.remind(JSON.stringify(l.sort((a,b)=>a.at-b.at).slice(0,100)));
+  for(let i=0;i<7;i++){
+    const k=plus(now(),i),at=t=>{const d=dt(k),[h,m]=t.split(':');d.setHours(h,m);return+d},put=(id,t,title,text)=>{if(t&&at(t)>t0)l.push({id,at:at(t),title,text})};
+    for(const x of rout)if(x.time&&due(x,k)&&!did(x,k))put(x.id,x.time,x.title,'Tick it off when it is done');
+    if(set.am){const b=brief(k);put('am',set.am,b[0],b[1])}
+    if(set.pm)put('pm',set.pm,'Round off your day','Tick off what you did and write down one good thing');
+  }
+  N.remind(JSON.stringify(l.sort((a,b)=>a.at-b.at).slice(0,200)));
 },300)}
+// Routines: small things done on chosen days. They reset each day and never pile up.
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],dow=k=>(dt(k).getDay()+6)%7,due=(x,k)=>x.days.includes(dow(k))&&k>=x.from,did=(x,k)=>!!log[k]?.[x.id];
+function streak(x){let n=did(x,now())?1:0;for(let k=plus(now(),-1);k>=x.from;k=plus(k,-1))if(due(x,k)){if(!did(x,k))break;n++}return n}
+const gap=k=>Math.round((dt(k)-dt(now()))/864e5),live=t=>!t.done&&!t.cleared&&t.kind!='holiday',many=(n,w)=>n+' '+w+(n==1?'':'s');
+const soonest=()=>[...items.values()].filter(t=>t.date>now()&&!t.cleared&&!t.done);
+function countdown(){ // the ones the person chose, or else the next trip or birthday
+  const a=soonest().sort((a,b)=>a.date.localeCompare(b.date)),c=a.filter(t=>t.count);
+  return(c.length?c:a.filter(t=>gap(t.date)>14&&/^fly\b|\bflight|holiday\b(?!s)|\bbreak\b|birthday|christmas day/i.test(t.title)&&!/bank holiday|^check/i.test(t.title)).slice(0,1)).slice(0,3);
+}
+function brief(k){
+  const t=[...items.values()].filter(t=>live(t)&&(t.date==k||k==now()&&t.date<k)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99')),rs=rout.filter(x=>due(x,k)),out=[],w=sky(k);
+  if(t.length)out.push(t.slice(0,3).map(x=>(x.time?x.time+' ':'')+x.title).join(', ')+(t.length>3?' and '+(t.length-3)+' more':''));
+  else{const n=[...items.values()].filter(x=>live(x)&&x.date>k).sort((a,b)=>a.date.localeCompare(b.date))[0];if(n)out.push('Next: '+n.title+', '+fmt(n.date,{weekday:'short',day:'numeric',month:'short'}))}
+  if(rs.length)out.push(many(rs.length,'routine'));if(w)out.push('High '+w.hi+'°'+(w.rain>=50?', '+w.rain+'% chance of rain':'')+(w.lo<=1?', frost':''));
+  return[fmt(k,{weekday:'long'})+': '+(t.length?many(t.length,'thing')+' to do':'a clear day'),out.join('. ')||'Open the planner to add something'];
+}
+const SKY=c=>c==0?'clear':c<=2?'some cloud':c==3?'cloudy':c<=48?'foggy':c<=57?'drizzle':c<=67?'rain':c<=77?'snow':c<=82?'showers':c<=86?'snow showers':'thunderstorms';
+function sky(k){const d=wx?.daily,i=d?d.time.indexOf(k):-1;return i<0?null:{hi:Math.round(d.temperature_2m_max[i]),lo:Math.round(d.temperature_2m_min[i]),rain:d.precipitation_probability_max[i]||0,code:d.weather_code[i]}}
+function glance(){
+  const T=now(),h=new Date().getHours(),a=[],w=sky(T),n=sky(plus(T,1));
+  if(w&&set.place){
+    const cur=wx.current&&Date.now()-wx.at<2*36e5?Math.round(wx.current.temperature_2m)+'° now, ':'';
+    a.push(`<strong>${esc(set.place.name)}</strong> ${cur}${SKY(w.code)}. High ${w.hi}°, low ${w.lo}°.${w.rain>=50?` <strong>${w.rain}% chance of rain.</strong>`:''}`);
+    if(h<11&&w.lo<=1)a.push('<strong>Frost likely this morning.</strong> Allow time to clear the car.');
+    if(h>=15&&n&&n.lo<=1)a.push(`<strong>Frost likely tomorrow morning</strong> (${n.lo}°). Allow time to clear the car.`);
+  }
+  for(const t of countdown())a.push(`<strong>${many(gap(t.date),'day')}</strong> until ${fmt(t.date,{day:'numeric',month:'short'})}: ${esc(t.title)}`);
+  const d=dt(T),back=[[new Date(d.getFullYear()-1,d.getMonth(),d.getDate()),'A year ago today'],[new Date(d.getFullYear(),d.getMonth()-1,d.getDate()),'A month ago'],[dt(plus(T,-7)),'A week ago']].find(x=>diary[key(x[0])]);
+  if(back)a.push(`<strong>${back[1]}</strong> “${esc(diary[key(back[0])].slice(0,160))}”`);
+  return a.length?`<div id="glance">${a.map(x=>`<p>${x}</p>`).join('')}</div>`:'';
+}
+const setup=()=>set.tips==2?'':'<div class="card"><p><b>Make this part of your day</b></p><p>Get a morning briefing with your weather, and add small routines to tick off, even when nothing is booked.</p><div class="line"><button class="go" data-a="setup">Set it up</button><button class="plain" data-a="notnow">Not now</button></div></div>';
+function routines(){
+  const a=rout.filter(x=>due(x,day)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));if(day>now()||!a.length&&day!=now())return'';
+  return`<div class="head"><h2>Routines</h2><button class="plain" data-a="radd">Add</button></div>`+(a.length?'<ul>'+a.map(x=>{const n=streak(x);return`<li class="${did(x,day)?'on':''}" data-r="${esc(x.id)}"><button class="tick" role="checkbox" aria-checked="${did(x,day)}" aria-label="Done: ${esc(x.title)}"><span><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span></button><button class="body">${x.time?`<time>${esc(x.time)}</time>`:''}<b>${esc(x.title)}</b>${n>1?`<small>${n} times in a row</small>`:''}</button></li>`}).join('')+'</ul>':'<p>Things you do most days, such as a walk or taking the bins out. They reset each morning.</p>');
+}
+function quiet(n){ // on a light day, offer one job from the Someday list
+  if(n>2)return'';
+  if(!some.length)return n?'':'<div class="card"><p><b>Room in your day</b></p><p>Save jobs that have no date by typing “someday” first, such as “someday fix the gate”. On quiet days the planner will offer you one.</p></div>';
+  const x=some[(Math.floor(dt(now())/864e5)+skip)%some.length];
+  return`<div class="card"><p>Room in your day for this?</p><p><b>${esc(x.title)}</b></p><div class="line"><button class="go" data-a="dosome" data-x="${esc(x.id)}">Do it today</button>${some.length>1?'<button class="plain" data-a="another">Show another</button>':''}</div></div>`;
+}
+function coming(){
+  const a=soonest().filter(t=>gap(t.date)<=14).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'99').localeCompare(b.time||'99')).slice(0,5);
+  return a.length?'<h2>Coming up</h2>'+a.map(t=>`<button class="soon" data-go="${t.date}"><span>${gap(t.date)==1?'Tomorrow':fmt(t.date,{weekday:'short',day:'numeric',month:'short'})}</span><b>${t.time?esc(t.time)+' ':''}${esc(t.title)}</b></button>`).join(''):'';
+}
+const leftovers=()=>[...items].filter(([,t])=>live(t)&&t.date<=now()&&t.source!='calendar');
+function wrap(){
+  const T=now(),show=view=='day'&&(day<T||day==T&&(new Date().getHours()>=17||!!diary[T]));$('wrap').hidden=!show;if(!show)return;
+  $('wh').textContent=day==T?'Round off your day':'Your note';
+  if(wday!=day||document.activeElement!=$('note')){$('note').value=diary[day]||'';wday=day}
+  let h='';
+  if(day==T){
+    const l=leftovers(),n=[...items.values()].filter(t=>live(t)&&t.date==plus(T,1)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+    if(l.length)h+=`<p>${many(l.length,'task')} left over. <button class="out" data-a="move">Move to tomorrow</button></p>`;
+    h+=`<p>Tomorrow: ${n.length?many(n.length,'thing')+', starting with '+(n[0].time?esc(n[0].time)+' ':'')+esc(n[0].title):'nothing booked yet'}.</p>`;
+    if(dow(T)==6){let a=0,b=0;for(let i=0;i<7;i++){const k=plus(T,-i);for(const x of rout)if(due(x,k)){b++;a+=did(x,k)}}
+      const m=+dt(plus(T,-6)),d=[...items.values()].filter(t=>t.done&&t.doneAt>=m).length;h+=`<p><b>Your week:</b> ${many(d,'task')} done${b?`, and ${a} of ${b} routine ticks`:''}.</p>`}
+  }
+  $('wleft').innerHTML=h;
+}
 function save(id,v){if(v)items.set(id,v);else items.delete(id);draw();persist()}
 const order=(a,b)=>(a[1].date||'').localeCompare(b[1].date||'')||(a[1].time||'99').localeCompare(b[1].time||'99')||(a[1].created||0)-(b[1].created||0);
 const from={calendar:'From your calendar',email:'From your email'};
@@ -144,20 +230,21 @@ function draw(){
     const mine=tasks.filter(x=>x[1].date==day),open=mine.filter(x=>!x[1].done),done=mine.filter(x=>x[1].done);
     const late=day==T?tasks.filter(x=>!x[1].done&&x[1].date<T):[];
     $('num').textContent=dt(day).getDate();$('wd').textContent=fmt(day,{weekday:'long'});$('month').textContent=fmt(day,{month:'long',year:'numeric'});
-    const n=open.length+late.length;
-    $('left').textContent=!ready?'':n?n+' to do'+(done.length?', '+done.length+' done':''):done.length?'All done':'Nothing planned';
+    const rs=day<=T?rout.filter(x=>due(x,day)):[],rd=rs.filter(x=>did(x,day)).length,n=open.length+late.length+rs.length-rd,dn=done.length+rd;
+    $('left').textContent=!ready?'':n?n+' to do'+(dn?', '+dn+' done':''):dn?'All done':'Nothing booked';
     const mon=plus(day,-((dt(day).getDay()+6)%7));
     $('week').innerHTML='<button data-d="'+plus(day,-7)+'" aria-label="Previous week">‹</button>'+[0,1,2,3,4,5,6].map(i=>{const k=plus(mon,i);return`<button data-d="${k}" ${k==day?'aria-current="date"':''} aria-label="${fmt(k,{weekday:'long',day:'numeric',month:'long'})}">${fmt(k,{weekday:'short'})}<b>${dt(k).getDate()}</b>${all.some(x=>x[1].date==k&&!x[1].done)?'<i></i>':''}</button>`}).join('')+'<button data-d="'+plus(day,7)+'" aria-label="Next week">›</button>';
     h=all.filter(x=>x[1].kind=='holiday'&&x[1].date==day).map(x=>`<div class="hol">${esc(x[1].title)}</div>`).join('')
-      +sugs()+group('Carried over',late,1)+group('At a set time',open.filter(x=>x[1].time))+group('Any time',open.filter(x=>!x[1].time))+group(doneH,done);
-    if(!mine.length&&!late.length&&!(day==T&&mail.sug.length))msg='Nothing to tick off here yet. Add your first task below.';
+      +(day==T?setup():'')+sugs()+group('Carried over',late,1)+group('At a set time',open.filter(x=>x[1].time))+group('Any time',open.filter(x=>!x[1].time))+routines()+(day==T?quiet(open.length+late.length)+coming():'')+group(doneH,done);
+    if(day==T)h=glance()+h;
+    if(day!=T&&!mine.length&&!rs.length&&!h.includes('class="hol"'))msg='Nothing booked for this day. Add something below.';
   }else{
-    const s=$('find').value.trim().toLowerCase(),f=tasks.filter(x=>!s||(x[1].title+' '+(x[1].note||'')).toLowerCase().includes(s));
-    h=group('Still to do',f.filter(x=>!x[1].done),1)+group(doneH,f.filter(x=>x[1].done).reverse(),1);
-    if(!f.length)msg=s?'No tasks match that search.':'No tasks yet. Add your first one below.';
+    const s=$('find').value.trim().toLowerCase(),f=tasks.filter(x=>!s||(x[1].title+' '+(x[1].note||'')).toLowerCase().includes(s)),so=some.filter(x=>!s||x.title.toLowerCase().includes(s));
+    h=group('Still to do',f.filter(x=>!x[1].done),1)+(so.length?'<h2>Someday</h2><ul>'+so.map(x=>`<li class="some"><span>${esc(x.title)}</span><button class="out" data-a="dosome" data-x="${esc(x.id)}">Do today</button><button class="plain" data-a="rmsome" data-x="${esc(x.id)}" aria-label="Delete ${esc(x.title)}">Delete</button></li>`).join('')+'</ul>':'')+group(doneH,f.filter(x=>x[1].done).reverse(),1);
+    if(!f.length&&!so.length)msg=s?'No tasks match that search.':'No tasks yet. Add your first one below.';
   }
   if(!ready)return;
-  $('list').innerHTML=h;$('empty').textContent=msg;$('empty').hidden=!msg;
+  $('list').innerHTML=h;$('empty').textContent=msg;$('empty').hidden=!msg;wrap();
 }
 const sugs=()=>day==now()&&mail.sug.length?'<h2>Found in your email</h2>'+mail.sug.map(x=>`<div class="sug"><b>${esc(x.title)}</b><small>${esc(x.kind)}, ${x.dated?esc(fmt(x.date,{weekday:'short',day:'numeric',month:'short'}))+(x.time?' at '+esc(x.time):''):'no date found'}. ${esc(x.note)}</small><div><button class="go" data-s="${esc(x.mail)}" data-keep>Add</button><button class="plain" data-s="${esc(x.mail)}">Not needed</button></div></div>`).join(''):'';
 function pickSug(id,keep){
@@ -181,7 +268,7 @@ function toggle(id){
 }
 // Swipe a finished task sideways to clear it. It is kept, hidden, so an email check never adds it again.
 let sw=null,swiped=false;
-$('list').addEventListener('pointerdown',e=>{swiped=false;const li=e.target.closest('li.on');sw=li&&e.isPrimary?{li,id:li.dataset.id,x:e.clientX,y:e.clientY,dx:0,go:false}:null});
+$('list').addEventListener('pointerdown',e=>{swiped=false;const li=e.target.closest('li.on[data-id]');sw=li&&e.isPrimary?{li,id:li.dataset.id,x:e.clientX,y:e.clientY,dx:0,go:false}:null});
 $('list').addEventListener('pointermove',e=>{
   if(!sw)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
   if(!sw.go){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){sw=null;return}if(Math.abs(dx)<10)return;sw.go=swiped=true;sw.li.classList.remove('back');try{sw.li.setPointerCapture(e.pointerId)}catch{}}
@@ -198,22 +285,55 @@ $('list').addEventListener('pointerup',endSwipe);$('list').addEventListener('poi
 $('list').onclick=e=>{
   if(swiped){swiped=false;return}
   const sg=e.target.closest('[data-s]');if(sg){pickSug(sg.dataset.s,'keep'in sg.dataset);return}
-  const li=e.target.closest('li');if(!li)return;const id=li.dataset.id;
+  const ac=e.target.closest('[data-a]');if(ac){act(ac.dataset.a,ac.dataset.x);return}
+  const g=e.target.closest('[data-go]');if(g){go(g.dataset.go);scrollTo(0,0);return}
+  const li=e.target.closest('li');if(!li)return;
+  if(li.dataset.r){const x=rout.find(x=>x.id==li.dataset.r);if(e.target.closest('.tick')){const l=log[day]={...log[day]};if(l[x.id])delete l[x.id];else l[x.id]=1;draw();persist()}else openR(x);return}
+  const id=li.dataset.id;if(!id)return;
   if(e.target.closest('.tick')){toggle(id);return}
   openEd(id);
 };
+function act(a,x){
+  if(a=='setup'){set.tips=2;settings();$('set').showModal();$('hday').scrollIntoView();draw();persist()}
+  if(a=='notnow'){set.tips=2;draw();persist();say('You can set it up any time in settings')}
+  if(a=='radd')openR(null);
+  if(a=='another'){skip++;draw()}
+  const t=some.find(s=>s.id==x);
+  if(a=='dosome'&&t){some=some.filter(s=>s!=t);save(t.id,{title:t.title,date:now(),time:'',note:t.note||'',repeat:'',kind:'task',source:'me',done:false,created:Date.now()});say('Added to today',()=>{items.delete(t.id);some.push(t);draw();persist()})}
+  if(a=='rmsome'&&t){some=some.filter(s=>s!=t);draw();persist();say('Deleted: '+t.title,()=>{some.push(t);draw();persist()})}
+  if(a=='move'){const l=leftovers(),to=plus(now(),1);for(const[id,t]of l)items.set(id,{...t,date:to,edited:true});draw();persist();say(many(l.length,'task')+' moved to tomorrow',()=>{for(const[id,t]of l)items.set(id,t);draw();persist()})}
+}
+$('wleft').onclick=e=>{const b=e.target.closest('[data-a]');if(b)act(b.dataset.a)};
+let noteT;$('note').oninput=()=>{const v=$('note').value.trim();if(v)diary[wday]=v;else delete diary[wday];clearTimeout(noteT);noteT=setTimeout(persist,500)};
+$('wpast').onclick=()=>{const a=Object.keys(diary).sort().reverse();$('plist').innerHTML=a.length?a.map(k=>`<p><b>${fmt(k,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</b>\n${esc(diary[k])}</p>`).join(''):'<p>Your notes will build up here, one day at a time.</p>';$('past').showModal()};
+$('pclose').onclick=()=>$('past').close();
+let ed=null,rd=[];
+const dayBtns=()=>{$('rdays').innerHTML=DAYS.map((d,i)=>`<button type="button" data-i="${i}" aria-pressed="${rd.includes(i)}">${d}</button>`).join('')};
+function openR(x){
+  ed=x;rd=x?[...x.days]:[0,1,2,3,4,5,6];$('rtitle').value=x?x.title:'';$('rtime').value=x?.time||'';$('rdel').hidden=!x;dayBtns();
+  $('rideas').innerHTML=x?'':['Go for a walk','Drink more water','Read for 10 minutes','Take the bins out'].map(t=>`<button type="button" class="out">${t}</button>`).join('');$('rdlg').showModal();
+}
+$('rideas').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('rtitle').value=b.textContent;if(/bins/.test(b.textContent)){rd=[dow(now())];dayBtns()}};
+$('rdays').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const i=+b.dataset.i;rd=rd.includes(i)?rd.filter(d=>d!=i):[...rd,i];dayBtns()};
+$('rcancel').onclick=()=>$('rdlg').close();
+$('rdel').onclick=()=>{const x=ed;$('rdlg').close();rout=rout.filter(r=>r!=x);draw();persist();say('Deleted: '+x.title,()=>{rout.push(x);draw();persist()})};
+$('rf').onsubmit=e=>{e.preventDefault();const title=$('rtitle').value.trim();if(!title)return;if(!rd.length){say('Choose at least one day');return}
+  const v={title,time:$('rtime').value,days:rd};if(ed)rout=rout.map(x=>x==ed?{...x,...v}:x);else rout.push({id:'r'+nid(),from:now(),...v});
+  $('rdlg').close();draw();persist();if(v.time)N?.askNotify()};
 function openEd(id,v){
   const t=v||items.get(id);if(!t)return;editing=id;
-  $('etitle').value=t.title;$('edate').value=t.date;$('etime').value=t.time||'';$('erep').value=t.repeat||'';$('enote').value=t.note||'';
+  $('etitle').value=t.title;$('edate').value=t.date;$('etime').value=t.time||'';$('erep').value=t.repeat||'';$('enote').value=t.note||'';$('ecount').checked=!!t.count;
   $('dlg').showModal();
 }
-const form=()=>({title:$('etitle').value.trim(),date:$('edate').value,time:$('etime').value,repeat:$('erep').value,note:$('enote').value.trim()});
+const form=()=>({title:$('etitle').value.trim(),date:$('edate').value,time:$('etime').value,repeat:$('erep').value,note:$('enote').value.trim(),count:$('ecount').checked});
+$('esome').onclick=()=>{const id=editing,t=items.get(id),f=form();$('dlg').close();if(!t||!f.title)return;const x={id:nid(),title:f.title,note:f.note};some.push(x);save(id,t.source=='me'?null:{...t,cleared:true});say('Moved to Someday',()=>{some=some.filter(s=>s!=x);save(id,t)})};
 $('ed').onsubmit=e=>{e.preventDefault();const f=form();if(!f.title||!f.date||!items.has(editing))return;save(editing,{...items.get(editing),...f,edited:true});$('dlg').close()};
 $('cancel').onclick=()=>$('dlg').close();
 $('del').onclick=()=>{const id=editing,t=items.get(id);$('dlg').close();if(!t)return;save(id,t.source=='me'?null:{...t,cleared:true});say('Deleted: '+t.title,()=>save(id,t))};
 $('undo').onclick=()=>{$('toast').hidePopover();undo&&undo()};
 $('add').onsubmit=e=>{
   e.preventDefault();let s=$('q').value.trim();if(!s)return;
+  const sd=s.match(/^some ?day\b[:,]?\s+(.+)/i);if(sd){some.push({id:nid(),title:sd[1][0].toUpperCase()+sd[1].slice(1)});$('q').value='';draw();persist();say('Saved for someday');return}
   let date=view=='day'?day:now(),time='';
   s=s.replace(/\s*\b(?:at\s+)?(?:([01]?\d|2[0-3]):([0-5]\d)|(1[0-2]|[1-9])(?:[:.]([0-5]\d))?\s*(am|pm))\b/i,(m,a,b,c,d,p)=>{let H=a??c;if(p)H=(+c%12)+(/pm/i.test(p)?12:0);time=String(H).padStart(2,'0')+':'+(b||d||'00');return''});
   s=s.replace(/\s*\b(tomorrow|today)\b/i,(m,w)=>{date=/tom/i.test(w)?plus(now(),1):now();return''}).trim()||$('q').value.trim();
@@ -239,6 +359,9 @@ function settings(){
   $('accs').innerHTML=u.map(x=>`<div class="line acc"><span>${esc(x)}</span>${mail.again.includes(x)?`<button class="out" data-again="${esc(x)}">Sign in again</button>`:''}<button class="plain" data-rm="${esc(x)}">Remove</button></div>`).join('');
   $('mcheck').hidden=!u.length;$('madd').textContent=u.length?'Add another account':'Add Gmail account';$('madd').disabled=$('mcheck').disabled=busy;
   $('mailmsg').textContent=busy?'Checking up to 180 days of email. The first time can take a minute or two…':u.length&&mail.last?'Last checked '+new Date(mail.last).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'}):'';
+  const opt=(a,b)=>'<option value="">Off</option>'+Array.from({length:(b-a)*2+1},(_,i)=>{const t=String(a+(i>>1)).padStart(2,'0')+(i%2?':30':':00');return`<option>${t}</option>`}).join('');
+  if(!$('am').options.length){$('am').innerHTML=opt(5,11);$('pm').innerHTML=opt(17,23)}
+  $('am').value=set.am||'';$('pm').value=set.pm||'';$('wxmsg').textContent=set.place?'Showing the weather for '+set.place.name+'.':'Add your town to see the weather, rain and frost warnings each morning.';
   $('rem').value=set.rem??'';$('ver').textContent='Version '+(N?N.version():'preview');
 }
 $('gear').onclick=()=>{$('shead').textContent='Settings';settings();$('set').showModal()};
@@ -254,11 +377,19 @@ function checkMail(){if(N&&!busy&&accounts().length){$('merr').textContent='';bu
 $('mcheck').onclick=checkMail;
 $('accs').onclick=e=>{const d=e.target.dataset;if(d.again)addMail(d.again);if(d.rm&&!busy){N.mailRemove(d.rm);mail.again=mail.again.filter(x=>x!=d.rm);persist();settings();say(d.rm+' removed')}};
 $('rem').onchange=()=>{set.rem=$('rem').value;persist();if(set.rem!=='')N?.askNotify()};
-$('bsave').onclick=()=>N?.exportData(JSON.stringify({v:1,items:Object.fromEntries(items)}));
+for(const k of['am','pm'])$(k).onchange=()=>{set[k]=$(k).value;persist();if(set[k])N?.askNotify()};
+$('wid').onclick=()=>N?.pinWidget();
+$('wxf').onsubmit=e=>{e.preventDefault();const q=$('town').value.trim();if(q){$('towns').textContent='Looking…';N?.findPlace(q)}};
+let found=[];$('towns').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const x=found[b.dataset.i];set.place={name:x.name,lat:x.latitude,lon:x.longitude};wx=null;$('towns').textContent='';$('town').value='';persist();settings();getWx()};
+function getWx(){if(set.place&&(!wx||Date.now()-wx.at>36e5))N?.weather(+set.place.lat,+set.place.lon)}
+$('bsave').onclick=()=>N?.exportData(JSON.stringify({v:1,items:Object.fromEntries(items),rout,log,diary,some}));
 $('bload').onclick=()=>N?.importData();
 const same=(a,b)=>a.date==b.date&&a.title.trim().toLowerCase()==b.title.trim().toLowerCase();
 const got={
-  resume(){if(!ready)return;roll();if(set.cal)N?.calendar(false);if(Date.now()-mail.last>30*60000)checkMail()},
+  resume(){if(!ready)return;roll();if(set.cal)N?.calendar(false);if(Date.now()-mail.last>30*60000)checkMail();getWx();draw()},
+  wx(d){if(d.error||!d.daily)return;wx={at:Date.now(),current:d.current,daily:d.daily};draw();persist()},
+  place(d){found=d.results||[];$('towns').innerHTML=d.error?'The town could not be looked up. Check your signal.':found.length?found.map((x,i)=>`<button type="button" class="out" style="margin:4px 4px 0 0" data-i="${i}">${esc([x.name,x.admin2||x.admin1,x.country].filter(Boolean).join(', '))}</button>`).join(''):'No town found with that name.'},
+  widget(){say('Your home screen does not allow this from here. Press and hold the home screen, choose Widgets, then Daily Planner.')},
   cal(d){
     if(d.error){if(d.error=='denied'){set.cal=0;persist();settings();say('Calendar access is off. To allow it, open Android Settings, Apps, Daily Planner, Permissions.')}else say('The calendar could not be read. Try again in a moment.');return}
     const first=!set.cal,seen=new Set;set.cal=1;
@@ -295,15 +426,18 @@ const got={
   import(d){
     if(d.error||!d.items||typeof d.items!='object'){say('That file is not a planner backup.');return}
     let n=0;for(const[k,v]of Object.entries(d.items))if(v&&typeof v.title=='string'&&/^\d{4}-\d\d-\d\d$/.test(v.date)&&!items.has(k)){items.set(k,v);n++}
+    for(const x of Array.isArray(d.rout)?d.rout:[])if(x&&x.title&&Array.isArray(x.days)&&x.from&&!rout.some(y=>y.id==x.id)){rout.push(x);n++}
+    for(const x of Array.isArray(d.some)?d.some:[])if(x&&x.title&&!some.some(y=>y.id==x.id)){some.push(x);n++}
+    for(const[k,v]of Object.entries(d.log||{}))log[k]={...v,...log[k]};for(const[k,v]of Object.entries(d.diary||{}))if(typeof v=='string')diary[k]??=v;
     draw();persist();say(n+(n==1?' item':' items')+' loaded');
   },
   export(d){say(d.error?'The copy could not be saved.':'Copy saved')},
-  notify(){set.rem='';persist();settings();say('Notifications are off. To allow them, open Android Settings, Apps, Daily Planner, Notifications.')}
+  notify(){set.rem=set.am=set.pm='';persist();settings();say('Notifications are off. To allow them, open Android Settings, Apps, Daily Planner, Notifications.')}
 };
 window.onNative=(t,d)=>got[t]?.(d);
-window.goBack=()=>{for(const i of['dlg','set'])if($(i).open){$(i).close();return true}if(view!='day'||day!=now()){go(now());return true}return false};
+window.goBack=()=>{for(const i of['dlg','rdlg','past','set'])if($(i).open){$(i).close();return true}if(view!='day'||day!=now()){go(now());return true}return false};
 let j=null;try{j=JSON.parse(N?N.load():localStorage.planner)}catch{}
-if(j){items=new Map(Object.entries(j.items||{}));set=j.set||{};mail={...mail,...j.mail}}
+if(j){items=new Map(Object.entries(j.items||{}));set=j.set||{};mail={...mail,...j.mail};rout=j.rout||[];log=j.log||{};diary=j.diary||{};some=j.some||[];wx=j.wx||null}
 ready=true;paint();draw();remind();
 if(!set.seen){$('shead').textContent='Welcome to your planner';settings();$('set').showModal()}
 got.resume();

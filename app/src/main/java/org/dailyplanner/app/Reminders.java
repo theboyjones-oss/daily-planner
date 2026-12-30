@@ -39,6 +39,7 @@ public class Reminders extends BroadcastReceiver {
             prefs(c).edit().putString("list", keep.toString()).commit();
         } catch (JSONException ignored) { }
         next(c, now);
+        TodayWidget.refresh(c);
     }
 
     private static void next(Context c, long now) {

@@ -4,7 +4,9 @@ import android.Manifest;
 import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -304,6 +306,7 @@ public class MainActivity extends Activity {
                 o = f.startWrite();
                 o.write(json.getBytes(StandardCharsets.UTF_8));
                 f.finishWrite(o);
+                TodayWidget.refresh(MainActivity.this);
                 return true;
             } catch (IOException e) {
                 if (o != null) f.failWrite(o);
@@ -368,6 +371,28 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 try { startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), code); }
                 catch (ActivityNotFoundException e) { error(code == EXPORT ? "export" : "import", "failed"); }
+            });
+        }
+
+        @JavascriptInterface public void weather(double lat, double lon) {
+            fetch("wx", "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&timezone=auto&forecast_days=7"
+                    + "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max");
+        }
+
+        @JavascriptInterface public void findPlace(String q) {
+            fetch("place", "https://geocoding-api.open-meteo.com/v1/search?count=5&language=en&name=" + Uri.encode(q));
+        }
+
+        private void fetch(String type, String url) {
+            new Thread(() -> {
+                try { tell(type, Mail.get("", url).toString()); } catch (IOException | JSONException | RuntimeException e) { error(type, "offline"); }
+            }).start();
+        }
+
+        @JavascriptInterface public void pinWidget() {
+            runOnUiThread(() -> {
+                AppWidgetManager m = getSystemService(AppWidgetManager.class);
+                if (m == null || !m.isRequestPinAppWidgetSupported() || !m.requestPinAppWidget(new ComponentName(MainActivity.this, TodayWidget.class), null, null)) tell("widget", "{}");
             });
         }
 

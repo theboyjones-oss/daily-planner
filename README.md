@@ -8,7 +8,8 @@ https://github.com/theboyjones-oss/daily-planner/releases/latest/download/DailyP
 - Day view, everything view, search, repeats, carried-over tasks, swipe to clear.
 - Reads the phone's own calendar, if allowed.
 - Gmail accounts already on the phone, added with Google sign-in (read-only). Rules in `assets/rules.js` suggest tasks and the user picks which to keep.
-- Reminders, backup and restore.
+- Daily routines, morning briefing, evening round-off with a one-line note, Someday list, countdowns, weather with frost and rain warnings.
+- Home screen widget. Reminders, backup and restore.
 
 ## Signing
 Repository secrets `PLANNER_KEYSTORE_B64` and `PLANNER_KS_PASS` sign every build with one key, so each APK installs over the last. Without them the build runs but nothing is published.
