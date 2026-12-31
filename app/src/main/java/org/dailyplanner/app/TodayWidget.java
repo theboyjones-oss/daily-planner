@@ -6,16 +6,12 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.util.AtomicFile;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -41,7 +37,7 @@ public class TodayWidget extends AppWidgetProvider {
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(now);
         List<String> tasks = new ArrayList<>(), routines = new ArrayList<>();
         try {
-            JSONObject j = new JSONObject(new String(new AtomicFile(new File(c.getFilesDir(), "planner.json")).readFully(), StandardCharsets.UTF_8));
+            JSONObject j = new JSONObject(Store.load(c));
             JSONObject items = j.optJSONObject("items");
             if (items != null) for (Iterator<String> k = items.keys(); k.hasNext(); ) {
                 JSONObject t = items.getJSONObject(k.next());
@@ -60,7 +56,7 @@ public class TodayWidget extends AppWidgetProvider {
                 JSONArray days = x.optJSONArray("days");
                 for (int n = 0; days != null && n < days.length(); n++) if (days.optInt(n) == dow) routines.add(x.optString("title"));
             }
-        } catch (IOException | JSONException ignored) { }
+        } catch (JSONException ignored) { }
         Collections.sort(tasks);
         StringBuilder b = new StringBuilder();
         for (String t : tasks) b.append(t.substring(t.indexOf('\t') + 1)).append('\n');

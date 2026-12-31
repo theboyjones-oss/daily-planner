@@ -21,12 +21,17 @@ public class Reminders extends BroadcastReceiver {
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("reminders", Context.MODE_PRIVATE); }
 
-    static void set(Context c, String json) {
+    static synchronized void set(Context c, String json) {
         prefs(c).edit().putString("list", json).commit();
         next(c, System.currentTimeMillis());
     }
 
     @Override public void onReceive(Context c, Intent i) {
+        fire(c);
+        TodayWidget.refresh(c);
+    }
+
+    private static synchronized void fire(Context c) {
         long now = System.currentTimeMillis();
         try {
             JSONArray a = new JSONArray(prefs(c).getString("list", "[]")), keep = new JSONArray();
@@ -39,7 +44,6 @@ public class Reminders extends BroadcastReceiver {
             prefs(c).edit().putString("list", keep.toString()).commit();
         } catch (JSONException ignored) { }
         next(c, now);
-        TodayWidget.refresh(c);
     }
 
     private static void next(Context c, long now) {

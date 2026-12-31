@@ -233,8 +233,8 @@ function draw(){
     const rs=day<=T?rout.filter(x=>due(x,day)):[],rd=rs.filter(x=>did(x,day)).length,n=open.length+late.length+rs.length-rd,dn=done.length+rd;
     $('left').textContent=!ready?'':n?n+' to do'+(dn?', '+dn+' done':''):dn?'All done':'Nothing booked';
     const mon=plus(day,-((dt(day).getDay()+6)%7));
-    $('week').innerHTML='<button data-d="'+plus(day,-7)+'" aria-label="Previous week">‹</button>'+[0,1,2,3,4,5,6].map(i=>{const k=plus(mon,i);return`<button data-d="${k}" ${k==day?'aria-current="date"':''} aria-label="${fmt(k,{weekday:'long',day:'numeric',month:'long'})}">${fmt(k,{weekday:'short'})}<b>${dt(k).getDate()}</b>${all.some(x=>x[1].date==k&&!x[1].done)?'<i></i>':''}</button>`}).join('')+'<button data-d="'+plus(day,7)+'" aria-label="Next week">›</button>';
-    h=all.filter(x=>x[1].kind=='holiday'&&x[1].date==day).map(x=>`<div class="hol">${esc(x[1].title)}</div>`).join('')
+    $('week').innerHTML='<button data-d="'+plus(day,-7)+'" aria-label="Previous week">‹</button>'+[0,1,2,3,4,5,6].map(i=>{const k=plus(mon,i);return`<button data-d="${k}" ${k==day?'aria-current="date"':''} aria-label="${fmt(k,{weekday:'long',day:'numeric',month:'long'})}">${fmt(k,{weekday:'short'})}<b>${dt(k).getDate()}</b>${all.some(x=>x[1].date==k&&!x[1].done&&!x[1].cleared)?'<i></i>':''}</button>`}).join('')+'<button data-d="'+plus(day,7)+'" aria-label="Next week">›</button>';
+    h=all.filter(x=>x[1].kind=='holiday'&&x[1].date==day&&!x[1].cleared).map(x=>`<div class="hol">${esc(x[1].title)}</div>`).join('')
       +(day==T?setup():'')+sugs()+group('Carried over',late,1)+group('At a set time',open.filter(x=>x[1].time))+group('Any time',open.filter(x=>!x[1].time))+routines()+(day==T?quiet(open.length+late.length)+coming():'')+group(doneH,done);
     if(day==T)h=glance()+h;
     if(day!=T&&!mine.length&&!rs.length&&!h.includes('class="hol"'))msg='Nothing booked for this day. Add something below.';
@@ -249,7 +249,7 @@ function draw(){
 const sugs=()=>day==now()&&mail.sug.length?'<h2>Found in your email</h2>'+mail.sug.map(x=>`<div class="sug"><b>${esc(x.title)}</b><small>${esc(x.kind)}, ${x.dated?esc(fmt(x.date,{weekday:'short',day:'numeric',month:'short'}))+(x.time?' at '+esc(x.time):''):'no date found'}. ${esc(x.note)}</small><div><button class="go" data-s="${esc(x.mail)}" data-keep>Add</button><button class="plain" data-s="${esc(x.mail)}">Not needed</button></div></div>`).join(''):'';
 function pickSug(id,keep){
   const x=mail.sug.find(s=>s.mail==id);if(!x)return;mail.sug=mail.sug.filter(s=>s!=x);if(x.key)mail.keys=[...mail.keys,x.key].slice(-600);mail.gone=[...mail.gone,id].slice(-600);
-  if(keep){save('em-'+id,{title:x.title,date:x.date,time:x.time,note:x.note,repeat:'',kind:'task',source:'email',done:false,created:Date.now()});say('Added for '+fmt(x.date,{weekday:'long',day:'numeric',month:'long'}))}
+  if(keep){const on=x.dated&&x.date>=now()?x.date:now();save('em-'+id,{title:x.title,date:on,time:x.time,note:x.note,repeat:'',kind:'task',source:'email',done:false,created:Date.now()});say('Added for '+fmt(on,{weekday:'long',day:'numeric',month:'long'}))}
   else{draw();persist();say('Removed: '+x.title,()=>{mail.gone=mail.gone.filter(g=>g!=id);mail.keys=mail.keys.filter(k=>k!=x.key);mail.sug.unshift(x);draw();persist()})}
 }
 const nid=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -304,7 +304,8 @@ function act(a,x){
   if(a=='move'){const l=leftovers(),to=plus(now(),1);for(const[id,t]of l)items.set(id,{...t,date:to,edited:true});draw();persist();say(many(l.length,'task')+' moved to tomorrow',()=>{for(const[id,t]of l)items.set(id,t);draw();persist()})}
 }
 $('wleft').onclick=e=>{const b=e.target.closest('[data-a]');if(b)act(b.dataset.a)};
-let noteT;$('note').oninput=()=>{const v=$('note').value.trim();if(v)diary[wday]=v;else delete diary[wday];clearTimeout(noteT);noteT=setTimeout(persist,500)};
+let noteT;$('note').oninput=()=>{const v=$('note').value.trim();if(v)diary[wday]=v;else delete diary[wday];clearTimeout(noteT);noteT=setTimeout(()=>{noteT=0;persist()},500)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&noteT){clearTimeout(noteT);noteT=0;persist()}});
 $('wpast').onclick=()=>{const a=Object.keys(diary).sort().reverse();$('plist').innerHTML=a.length?a.map(k=>`<p><b>${fmt(k,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</b>\n${esc(diary[k])}</p>`).join(''):'<p>Your notes will build up here, one day at a time.</p>';$('past').showModal()};
 $('pclose').onclick=()=>$('past').close();
 let ed=null,rd=[];
@@ -386,7 +387,7 @@ $('bsave').onclick=()=>N?.exportData(JSON.stringify({v:1,items:Object.fromEntrie
 $('bload').onclick=()=>N?.importData();
 const same=(a,b)=>a.date==b.date&&a.title.trim().toLowerCase()==b.title.trim().toLowerCase();
 const got={
-  resume(){if(!ready)return;roll();if(set.cal)N?.calendar(false);if(Date.now()-mail.last>30*60000)checkMail();getWx();draw()},
+  resume(){if(!ready)return;roll();draw();remind();if(set.cal)N?.calendar(false);if(Date.now()-mail.last>30*60000)checkMail();getWx()},
   wx(d){if(d.error||!d.daily)return;wx={at:Date.now(),current:d.current,daily:d.daily};draw();persist()},
   place(d){found=d.results||[];$('towns').innerHTML=d.error?'The town could not be looked up. Check your signal.':found.length?found.map((x,i)=>`<button type="button" class="out" style="margin:4px 4px 0 0" data-i="${i}">${esc([x.name,x.admin2||x.admin1,x.country].filter(Boolean).join(', '))}</button>`).join(''):'No town found with that name.'},
   widget(){say('Your home screen does not allow this from here. Press and hold the home screen, choose Widgets, then Daily Planner.')},
@@ -425,10 +426,10 @@ const got={
   },
   import(d){
     if(d.error||!d.items||typeof d.items!='object'){say('That file is not a planner backup.');return}
-    let n=0;for(const[k,v]of Object.entries(d.items))if(v&&typeof v.title=='string'&&/^\d{4}-\d\d-\d\d$/.test(v.date)&&!items.has(k)){items.set(k,v);n++}
-    for(const x of Array.isArray(d.rout)?d.rout:[])if(x&&x.title&&Array.isArray(x.days)&&x.from&&!rout.some(y=>y.id==x.id)){rout.push(x);n++}
-    for(const x of Array.isArray(d.some)?d.some:[])if(x&&x.title&&!some.some(y=>y.id==x.id)){some.push(x);n++}
-    for(const[k,v]of Object.entries(d.log||{}))log[k]={...v,...log[k]};for(const[k,v]of Object.entries(d.diary||{}))if(typeof v=='string')diary[k]??=v;
+    let n=0;for(const[k,v]of Object.entries(d.items)){const g=okItem(v);if(g&&!items.has(k)){items.set(k,g);n++}}
+    for(const x of arr(d.rout).map(okRout))if(x&&!rout.some(y=>y.id==x.id)){rout.push(x);n++}
+    for(const x of arr(d.some).map(okSome))if(x&&!some.some(y=>y.id==x.id)){some.push(x);n++}
+    for(const[k,v]of Object.entries(okDays(d.log,v=>v&&typeof v=='object')))log[k]={...v,...log[k]};for(const[k,v]of Object.entries(okDays(d.diary,v=>typeof v=='string')))diary[k]??=v;
     draw();persist();say(n+(n==1?' item':' items')+' loaded');
   },
   export(d){say(d.error?'The copy could not be saved.':'Copy saved')},
@@ -436,9 +437,22 @@ const got={
 };
 window.onNative=(t,d)=>got[t]?.(d);
 window.goBack=()=>{for(const i of['dlg','rdlg','past','set'])if($(i).open){$(i).close();return true}if(view!='day'||day!=now()){go(now());return true}return false};
+// Saved or loaded data is checked before use, so one bad entry can't stop the app opening.
+const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k)&&key(dt(k))==k,isT=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t),obj=o=>o&&typeof o=='object'&&!Array.isArray(o)?o:{},arr=a=>Array.isArray(a)?a:[];
+const okItem=v=>v&&typeof v.title=='string'&&v.title.trim()&&isDay(v.date)?{...v,time:isT(v.time)?v.time:'',note:typeof v.note=='string'?v.note:'',repeat:[1,7].includes(+v.repeat)?String(+v.repeat):''}:null;
+const okRout=x=>x&&typeof x.title=='string'&&x.id&&isDay(x.from)&&arr(x.days).some(d=>d>=0&&d<7)?{...x,id:String(x.id),time:isT(x.time)?x.time:'',days:[...new Set(x.days.filter(d=>Number.isInteger(d)&&d>=0&&d<7))]}:null;
+const okSome=x=>x&&typeof x.title=='string'&&x.id?{...x,id:String(x.id)}:null;
+const okDays=(o,f)=>Object.fromEntries(Object.entries(obj(o)).filter(([k,v])=>isDay(k)&&f(v)));
 let j=null;try{j=JSON.parse(N?N.load():localStorage.planner)}catch{}
-if(j){items=new Map(Object.entries(j.items||{}));set=j.set||{};mail={...mail,...j.mail};rout=j.rout||[];log=j.log||{};diary=j.diary||{};some=j.some||[];wx=j.wx||null}
-ready=true;paint();draw();remind();
+if(j){
+  const old=plus(now(),-400); // hidden entries this old can no longer come back from an email or calendar check
+  items=new Map(Object.entries(obj(j.items)).map(([k,v])=>[k,okItem(v)]).filter(([,v])=>v&&!(v.cleared&&v.date<old)));
+  set=obj(j.set);mail={...mail,...obj(j.mail)};for(const k of['gone','sug','seen','again','keys'])mail[k]=arr(mail[k]);mail.sug=mail.sug.filter(x=>x&&x.title&&isDay(x.date));
+  rout=arr(j.rout).map(okRout).filter(Boolean);some=arr(j.some).map(okSome).filter(Boolean);log=okDays(j.log,v=>v&&typeof v=='object');diary=okDays(j.diary,v=>typeof v=='string');wx=Array.isArray(j.wx?.daily?.time)?j.wx:null;
+}
+ready=true;
+if(!CSS.supports('color','light-dark(#fff,#000)'))document.body.insertAdjacentHTML('afterbegin','<p style="padding:16px;margin:0;background:#ffd23f;color:#000">This phone needs a newer Android System WebView. Update it, and Chrome, in the Play Store.</p>');
+paint();draw();remind();
 if(!set.seen){$('shead').textContent='Welcome to your planner';settings();$('set').showModal()}
 got.resume();
 }

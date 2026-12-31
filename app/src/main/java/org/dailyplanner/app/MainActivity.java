@@ -16,8 +16,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.CalendarContract;
-import android.util.AtomicFile;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -39,6 +39,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -55,6 +56,7 @@ import java.util.TimeZone;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -62,9 +64,9 @@ public class MainActivity extends Activity {
     private static final int CAL = 1, NOTIFY = 2, EXPORT = 3, IMPORT = 4, PICK = 5, CONSENT = 6;
     private static final List<Scope> READ_MAIL = Collections.singletonList(new Scope("https://www.googleapis.com/auth/gmail.readonly"));
     private final ExecutorService work = Executors.newSingleThreadExecutor();
+    private final ExecutorService mailWork = Executors.newSingleThreadExecutor(); // a long mail check must not hold up anything else
     private WebView web;
     private String adding = "";
-    private String exporting = "";
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -79,6 +81,11 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                recreate(); // Android closed the page to free memory: open it again instead of crashing
+                return true;
+            }
         });
         web.addJavascriptInterface(new Bridge(), "Native");
         setContentView(web);
@@ -97,6 +104,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         work.shutdown();
+        mailWork.shutdownNow();
         web.destroy();
         super.onDestroy();
     }
@@ -114,12 +122,15 @@ public class MainActivity extends Activity {
     private void error(String type, String code) { tell(type, "{\"error\":" + JSONObject.quote(code) + "}"); }
 
     private void run(String type, Runnable r) {
-        work.execute(() -> {
-            try { r.run(); } catch (RuntimeException e) { error(type, "failed"); }
-        });
+        try {
+            (type.equals("mail") ? mailWork : work).execute(() -> {
+                try { r.run(); } catch (RuntimeException e) { error(type, "failed"); }
+            });
+        } catch (RejectedExecutionException ignored) { } // the screen is closing
     }
 
-    private AtomicFile store() { return new AtomicFile(new File(getFilesDir(), "planner.json")); }
+    /** The backup being saved waits in a file, so it survives Android closing the app behind the file picker. */
+    private File exportFile() { return new File(getCacheDir(), "export.json"); }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         boolean ok = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED;
@@ -135,7 +146,8 @@ public class MainActivity extends Activity {
             return;
         }
         if (code == CONSENT) {
-            work.execute(() -> {
+            if (d == null) { error("mail", "cancelled"); return; }
+            run("mail", () -> {
                 try {
                     AuthorizationResult r = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(d);
                     finishSignIn(r);
@@ -146,8 +158,9 @@ public class MainActivity extends Activity {
         if (result != RESULT_OK || d == null || d.getData() == null) return;
         Uri u = d.getData();
         if (code == EXPORT) run("export", () -> {
-            try (OutputStream o = getContentResolver().openOutputStream(u, "wt")) {
-                o.write(exporting.getBytes(StandardCharsets.UTF_8));
+            try (InputStream i = new FileInputStream(exportFile()); OutputStream o = getContentResolver().openOutputStream(u, "wt")) {
+                byte[] buf = new byte[8192];
+                for (int n; (n = i.read(buf)) > 0; ) o.write(buf, 0, n);
                 tell("export", "{}");
             } catch (IOException e) { error("export", "failed"); }
         });
@@ -295,23 +308,12 @@ public class MainActivity extends Activity {
 
     /** Everything the page can ask for. The page is only ever the copy inside the app. */
     private final class Bridge {
-        @JavascriptInterface public String load() {
-            try { return new String(store().readFully(), StandardCharsets.UTF_8); } catch (IOException e) { return ""; }
-        }
+        @JavascriptInterface public String load() { return Store.load(MainActivity.this); }
 
         @JavascriptInterface public boolean save(String json) {
-            AtomicFile f = store();
-            FileOutputStream o = null;
-            try {
-                o = f.startWrite();
-                o.write(json.getBytes(StandardCharsets.UTF_8));
-                f.finishWrite(o);
-                TodayWidget.refresh(MainActivity.this);
-                return true;
-            } catch (IOException e) {
-                if (o != null) f.failWrite(o);
-                return false;
-            }
+            boolean ok = Store.save(MainActivity.this, json);
+            if (ok) TodayWidget.refresh(MainActivity.this);
+            return ok;
         }
 
         @JavascriptInterface public String version() {
@@ -361,7 +363,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void exportData(String json) {
-            exporting = json;
+            try (FileOutputStream o = new FileOutputStream(exportFile())) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
+            catch (IOException e) { error("export", "failed"); return; }
             pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, "daily-planner-backup.json"), EXPORT);
         }
 

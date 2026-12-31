@@ -49,13 +49,20 @@ final class Mail {
         ExecutorService pool = Executors.newFixedThreadPool(6);
         try {
             List<Future<JSONObject>> all = new ArrayList<>();
-            for (String id : ids) all.add(pool.submit(() -> parse(get(token, API + "/" + id + "?format=full"))));
-            for (Future<JSONObject> f : all) into.put(f.get());
+            for (String id : ids) all.add(pool.submit(() -> one(token, id)));
+            for (Future<JSONObject> f : all) if (f.get() != null) into.put(f.get());
         } catch (ExecutionException e) {
             if (e.getCause() instanceof IOException) throw (IOException) e.getCause();
             throw new IOException(e);
         } catch (InterruptedException e) { throw new IOException(e);
         } finally { pool.shutdownNow(); }
+    }
+
+    /** One message, or null if it was deleted meanwhile or is too badly formed to read. */
+    private static JSONObject one(String token, String id) throws IOException {
+        try { return parse(get(token, API + "/" + id + "?format=full")); }
+        catch (HttpException e) { if (e.code == 404) return null; throw e; }
+        catch (JSONException | RuntimeException | StackOverflowError e) { return null; }
     }
 
     /** One request. If Gmail says to slow down, it waits and tries again. */
