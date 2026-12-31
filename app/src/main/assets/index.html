@@ -260,7 +260,7 @@ function toggle(id){
   const t=items.get(id),done=!t.done,series=t.series||id;
   save(id,{...t,series,done,doneAt:done?Date.now():null});
   if(t.repeat){ // ticking a repeating task creates its next one; unticking removes it
-    let d=plus(t.date,+t.repeat);if(done)while(d<now())d=plus(d,+t.repeat);
+    let d=plus(t.date,+t.repeat);if(done)while(d<=now())d=plus(d,+t.repeat); // an overdue one counts for today, so the next is a later day
     if(done){const n=series+'-'+d;if(!items.has(n))save(n,{...t,series,date:d,done:false,doneAt:null})}
     else for(const[k,v]of[...items])if(k!=id&&v.series==series&&v.date>t.date&&!v.done)save(k,null);
   }
